@@ -106,7 +106,6 @@ class CagrCalculationTests(unittest.TestCase):
         self.assertTrue(
             any("Custom-period CAGR" in item for item in markdown)
         )
-
         start_picker = next(
             element for element in app.selectbox if element.label == "Start year"
         )
@@ -181,3 +180,269 @@ class CagrCalculationTests(unittest.TestCase):
         self.assertIn("1990", historical_years)
         self.assertIn("2025", historical_years)
         self.assertIn("2032", historical_years)
+
+    def test_population_cagr_ui_sections_custom_and_shared_keys(self):
+        data = pd.read_csv(ROOT / "sample_wide_input.csv")
+        data["population_1jan_custom"] = data["population_1jan"]
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        app.session_state["df_wide"] = data
+        app.session_state["data_label"] = "uploaded test data"
+        app.session_state["active_view"] = "👥 Population Scenarios"
+        app.session_state["data_source"] = "uploaded"
+        app.session_state["population_view"] = "By Economy"
+        app.run(timeout=120)
+
+        self.assertFalse(app.exception, [element.value for element in app.exception])
+        markdown = [element.value for element in app.markdown]
+        self.assertTrue(
+            any("Population Compound Annual Growth Rate (CAGR)" in item for item in markdown)
+        )
+        self.assertTrue(
+            any("Long-term growth summary" in item for item in markdown)
+        )
+        self.assertTrue(
+            any("Five-year population growth profile" in item for item in markdown)
+        )
+        self.assertTrue(
+            any("Custom-period CAGR" in item for item in markdown)
+        )
+        population_start = next(
+            element for element in app.selectbox
+            if element.label == "Start year"
+        )
+        population_end = next(
+            element for element in app.selectbox
+            if element.label == "End year"
+        )
+        self.assertIn("2030", [str(option) for option in population_start.options])
+        self.assertIn("2050", [str(option) for option in population_end.options])
+
+        cagr_tables = [
+            element for element in app.dataframe
+            if hasattr(element.value, "columns")
+            and "Scenario" in list(element.value.columns)
+        ]
+        self.assertEqual(len(cagr_tables), 2)
+
+        population_paths = core.population_scenarios_from_wide(data)
+        australia = population_paths[
+            population_paths["economy_code"].eq("01_AUS")
+        ]
+        long_table, profile_table = [element.value for element in cagr_tables]
+        self.assertEqual(
+            list(long_table.columns),
+            ["Scenario", "2025–2040", "2040–2060", "2025–2060"],
+        )
+        self.assertEqual(
+            list(profile_table.columns),
+            [
+                "Scenario", "2025–2030", "2030–2035", "2035–2040",
+                "2040–2045", "2045–2050", "2050–2055", "2055–2060",
+            ],
+        )
+        self.assertEqual(
+            long_table["Scenario"].tolist(),
+            ["High", "Medium", "Low", "Default", "Custom"],
+        )
+        self.assertEqual(profile_table["Scenario"].tolist(), long_table["Scenario"].tolist())
+
+        medium = australia[australia["scenario"].eq("Medium")].set_index("year")["value"]
+        default = australia[australia["scenario"].eq("Default")].set_index("year")["value"]
+        medium_cagr = (
+            (medium.loc[2060] / medium.loc[2025]) ** (1 / 35) - 1
+        ) * 100
+        default_cagr = (
+            (default.loc[2060] / default.loc[2025]) ** (1 / 35) - 1
+        ) * 100
+        medium_row = long_table[long_table["Scenario"].eq("Medium")].iloc[0]
+        default_row = long_table[long_table["Scenario"].eq("Default")].iloc[0]
+        self.assertEqual(medium_row["2025–2060"], f"{medium_cagr:.2f}%")
+        self.assertEqual(default_row["2025–2060"], f"{default_cagr:.2f}%")
+
+    def test_population_cagr_custom_selection_adjustment_and_economy_preservation(self):
+        data = pd.read_csv(ROOT / "sample_wide_input.csv")
+        data["population_1jan_custom"] = data["population_1jan"]
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        app.session_state["df_wide"] = data
+        app.session_state["data_label"] = "uploaded test data"
+        app.session_state["active_view"] = "👥 Population Scenarios"
+        app.session_state["data_source"] = "uploaded"
+        app.session_state["population_view"] = "By Economy"
+        app.run(timeout=120)
+
+        start_picker = next(
+            element for element in app.selectbox
+            if element.label == "Start year"
+        )
+        end_picker = next(
+            element for element in app.selectbox
+            if element.label == "End year"
+        )
+        start_picker.set_value(2059).run(timeout=120)
+        end_picker = next(
+            element for element in app.selectbox
+            if element.label == "End year"
+        )
+        self.assertEqual(str(end_picker.value), "2060")
+
+        economy_picker = next(
+            element for element in app.selectbox
+            if element.label == "Economy"
+        )
+        economy_picker.set_value(
+            next(option for option in economy_picker.options if option.endswith("(18_CT)"))
+        ).run(timeout=120)
+
+        start_picker = next(
+            element for element in app.selectbox
+            if element.label == "Start year"
+        )
+        end_picker = next(
+            element for element in app.selectbox
+            if element.label == "End year"
+        )
+        self.assertEqual(str(start_picker.value), "2059")
+        self.assertEqual(str(end_picker.value), "2060")
+
+    def test_population_and_gdp_cagr_session_keys_are_independent(self):
+        data = pd.read_csv(ROOT / "sample_wide_input.csv")
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        app.session_state["df_wide"] = data
+        app.session_state["data_label"] = "uploaded test data"
+        app.session_state["data_source"] = "uploaded"
+        app.session_state["active_view"] = "👥 Population Scenarios"
+        app.session_state["population_view"] = "By Economy"
+        app.run(timeout=120)
+
+        population_start = next(
+            element for element in app.selectbox
+            if element.label == "Start year"
+        )
+        population_end = next(
+            element for element in app.selectbox
+            if element.label == "End year"
+        )
+        population_start.set_value(2010).run(timeout=120)
+        population_end = next(
+            element for element in app.selectbox
+            if element.label == "End year"
+        )
+        population_end.set_value(2020).run(timeout=120)
+        self.assertEqual(app.session_state["population_cagr_start_year"], 2010)
+        self.assertEqual(app.session_state["population_cagr_end_year"], 2020)
+
+        deep_dive = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        deep_dive.session_state["df_wide"] = data
+        deep_dive.session_state["data_label"] = "uploaded test data"
+        deep_dive.session_state["data_source"] = "uploaded"
+        deep_dive.session_state["active_view"] = "🔍 Economy Deep Dive"
+        deep_dive.run(timeout=120)
+        deep_start = next(
+            element for element in deep_dive.selectbox
+            if element.label == "Start year"
+        )
+        deep_end = next(
+            element for element in deep_dive.selectbox
+            if element.label == "End year"
+        )
+        deep_start.set_value(2059).run(timeout=120)
+        deep_end = next(
+            element for element in deep_dive.selectbox
+            if element.label == "End year"
+        )
+        deep_end.set_value(2060).run(timeout=120)
+
+        self.assertEqual(deep_dive.session_state["deep_dive_cagr_start_year"], 2059)
+        self.assertEqual(deep_dive.session_state["deep_dive_cagr_end_year"], 2060)
+        self.assertNotIn("population_cagr_start_year", deep_dive.session_state)
+
+    def test_population_cagr_custom_eligible_excluded_and_incomplete(self):
+        base = pd.read_csv(ROOT / "sample_wide_input.csv")
+        base["population_1jan_custom"] = base["population_1jan"]
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        app.session_state["df_wide"] = base
+        app.session_state["data_label"] = "uploaded test data"
+        app.session_state["data_source"] = "uploaded"
+        app.session_state["active_view"] = "👥 Population Scenarios"
+        app.session_state["population_view"] = "By Economy"
+        app.run(timeout=120)
+
+        cagr_tables = [
+            element for element in app.dataframe
+            if hasattr(element.value, "columns")
+            and "Scenario" in list(element.value.columns)
+        ]
+        for table in cagr_tables:
+            self.assertIn("Custom", table.value["Scenario"].tolist())
+        self.assertTrue(
+            any("Custom" in item for item in [element.value for element in app.markdown])
+        )
+
+        absent = base.copy()
+        absent["population_1jan_custom"] = np.nan
+        app.session_state["df_wide"] = absent
+        app.session_state["population_view"] = "By Economy"
+        app.run(timeout=120)
+        cagr_tables = [
+            element for element in app.dataframe
+            if hasattr(element.value, "columns")
+            and "Scenario" in list(element.value.columns)
+        ]
+        for table in cagr_tables:
+            self.assertNotIn("Custom", table.value["Scenario"].tolist())
+
+        incomplete = base.copy()
+        incomplete.loc[
+            incomplete["economy_code"].eq("01_AUS")
+            & incomplete["year"].eq(2030),
+            "population_1jan_custom",
+        ] = 0
+        app.session_state["df_wide"] = incomplete
+        app.run(timeout=120)
+        cagr_tables = [
+            element for element in app.dataframe
+            if hasattr(element.value, "columns")
+            and "Scenario" in list(element.value.columns)
+        ]
+        for table in cagr_tables:
+            self.assertNotIn("Custom", table.value["Scenario"].tolist())
+
+    def test_aggregate_population_cagr_uses_endpoint_totals(self):
+        data = pd.read_csv(ROOT / "sample_wide_input.csv")
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120)
+        app.session_state["df_wide"] = data
+        app.session_state["data_label"] = "uploaded test data"
+        app.session_state["data_source"] = "uploaded"
+        app.session_state["active_view"] = "👥 Population Scenarios"
+        app.session_state["population_view"] = "Total"
+        app.run(timeout=120)
+
+        cagr_tables = [
+            element for element in app.dataframe
+            if hasattr(element.value, "columns")
+            and "Scenario" in list(element.value.columns)
+        ]
+        self.assertEqual(len(cagr_tables), 2)
+        long_table = cagr_tables[0].value
+
+        paths = core.population_scenarios_from_wide(data)
+        aggregate = paths[
+            paths["scenario"].eq("Medium")
+        ].groupby("year", as_index=True)["value"].sum()
+        expected = (
+            (aggregate.loc[2060] / aggregate.loc[2025]) ** (1 / 35) - 1
+        ) * 100
+        medium_row = long_table[long_table["Scenario"].eq("Medium")].iloc[0]
+        self.assertEqual(medium_row["2025–2060"], f"{expected:.2f}%")
+
+        economy_cagrs = []
+        medium_paths = paths[paths["scenario"].eq("Medium")]
+        for code in medium_paths["economy_code"].unique():
+            economy = medium_paths[
+                medium_paths["economy_code"].eq(code)
+            ].set_index("year")["value"]
+            economy_cagrs.append(
+                (economy.loc[2060] / economy.loc[2025]) ** (1 / 35) - 1
+            )
+        arithmetic_average = sum(economy_cagrs) * 100 / len(economy_cagrs)
+        self.assertNotEqual(medium_row["2025–2060"], f"{arithmetic_average:.2f}%")

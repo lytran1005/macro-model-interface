@@ -18,6 +18,7 @@ SCENARIO_COLORS = ["#2a9d8f", "#e9c46a", "#e76f51"]
 CUSTOM_SCENARIO_COLOR = "#7b4fa3"
 DEFAULT_SCENARIO_COLOR = "#172b4d"
 SCENARIO_DISPLAY_ORDER = ["High", "Medium", "Low", "Custom", "Default"]
+POPULATION_CAGR_SCENARIO_ORDER = ["High", "Medium", "Low", "Default", "Custom"]
 WORLD_TOPOJSON_PATH = Path(__file__).resolve().parent / "assets" / "world-110m.json"
 # ISO 3166-1 numeric codes used only to join model results to the basemap geometry.
 APEC_MAP_IDS = {
@@ -784,18 +785,23 @@ def chart_series_order(series_values):
     return ordered + remaining
 
 
-def chart_series_colors(series_values):
-    """Map the active series labels to the matching scenario colours in the desired series order."""
-    ordered = chart_series_order(series_values)
-    if not ordered:
-        return []
-    color_map = {
+def scenario_color_map():
+    """Return the existing chart colour for each named population scenario."""
+    return {
         "High": SCENARIO_COLORS[2],
         "Medium": SCENARIO_COLORS[1],
         "Low": SCENARIO_COLORS[0],
         "Custom": CUSTOM_SCENARIO_COLOR,
         "Default": DEFAULT_SCENARIO_COLOR,
     }
+
+
+def chart_series_colors(series_values):
+    """Map the active series labels to the matching scenario colours in the desired series order."""
+    ordered = chart_series_order(series_values)
+    if not ordered:
+        return []
+    color_map = scenario_color_map()
     colors = []
     for label in ordered:
         if (
@@ -1821,6 +1827,250 @@ with active_tab:
                 mime="text/csv",
                 help="Download all available population scenario paths used by this tab.",
             )
+
+            st.markdown("#### Population Compound Annual Growth Rate (CAGR)")
+
+            if population_view == "Total":
+                cagr_population_codes = all_population_codes
+                custom_eligible = (
+                    CUSTOM_SCENARIO in scenario_order
+                    and set(custom_codes) == set(all_population_codes)
+                )
+            else:
+                cagr_population_codes = [population_label_to_code[selected_population_label]]
+                custom_eligible = population_label_to_code[selected_population_label] in custom_codes
+
+            population_cagr_scenarios = [
+                scenario
+                for scenario in POPULATION_CAGR_SCENARIO_ORDER
+                if (
+                    scenario == CUSTOM_SCENARIO
+                    and custom_eligible
+                )
+                or (
+                    scenario != CUSTOM_SCENARIO
+                    and not population_scenarios[
+                        population_scenarios["economy_code"].isin(cagr_population_codes)
+                        & population_scenarios["scenario"].eq(scenario)
+                    ].empty
+                )
+            ]
+
+            population_cagr_series = {}
+            for scenario in population_cagr_scenarios:
+                scenario_rows = population_scenarios[
+                    population_scenarios["economy_code"].isin(cagr_population_codes)
+                    & population_scenarios["scenario"].eq(scenario)
+                ].copy()
+                scenario_rows["year"] = pd.to_numeric(scenario_rows["year"], errors="coerce")
+                scenario_rows["value"] = pd.to_numeric(scenario_rows["value"], errors="coerce")
+                if population_view == "Total":
+                    scenario_values = (
+                        scenario_rows.dropna(subset=["year", "value"])
+                        .groupby("year", as_index=True)["value"].sum()
+                        .sort_index()
+                    )
+                else:
+                    scenario_values = (
+                        scenario_rows.dropna(subset=["year", "value"])
+                        .sort_values("year")
+                        .drop_duplicates("year", keep="last")
+                        .set_index("year")["value"]
+                    )
+                population_cagr_series[scenario] = scenario_values
+
+            def population_cagr_label(value):
+                return f"{value * 100:.2f}%" if pd.notna(value) and np.isfinite(value) else "N/A"
+
+            def style_population_cagr_table(frame):
+                color_map = scenario_color_map()
+
+                def style_scenario(row):
+                    scenario = row["Scenario"]
+                    color = color_map.get(scenario, DEFAULT_SCENARIO_COLOR)
+                    weight = "bold" if scenario == DEFAULT_SCENARIO else "normal"
+                    return [
+                        f"color: {color}; font-weight: {weight}"
+                        if column == "Scenario"
+                        else ""
+                        for column in row.index
+                    ]
+
+                return (
+                    frame.style.apply(style_scenario, axis=1)
+                    .hide(axis="index")
+                )
+
+            st.markdown("##### Long-term growth summary")
+            long_term_periods = [(2025, 2040), (2040, 2060), (2025, 2060)]
+            long_term_rows = []
+            for scenario in population_cagr_scenarios:
+                row = {"Scenario": scenario}
+                series = population_cagr_series[scenario]
+                for start_year, end_year in long_term_periods:
+                    row[f"{start_year}–{end_year}"] = population_cagr_label(
+                        calculate_cagr_for_years(series, start_year, end_year)
+                    )
+                long_term_rows.append(row)
+            st.dataframe(
+                style_population_cagr_table(pd.DataFrame(long_term_rows)),
+                use_container_width=True,
+            )
+
+            st.markdown("##### Five-year population growth profile")
+            profile_periods = [
+                (2025, 2030),
+                (2030, 2035),
+                (2035, 2040),
+                (2040, 2045),
+                (2045, 2050),
+                (2050, 2055),
+                (2055, 2060),
+            ]
+            profile_rows = []
+            for scenario in population_cagr_scenarios:
+                row = {"Scenario": scenario}
+                series = population_cagr_series[scenario]
+                for start_year, end_year in profile_periods:
+                    row[f"{start_year}–{end_year}"] = population_cagr_label(
+                        calculate_cagr_for_years(series, start_year, end_year)
+                    )
+                profile_rows.append(row)
+            st.dataframe(
+                style_population_cagr_table(pd.DataFrame(profile_rows)),
+                use_container_width=True,
+            )
+
+            st.markdown("##### Custom-period CAGR")
+            common_years = None
+            for scenario in population_cagr_scenarios:
+                series = population_cagr_series[scenario]
+                valid_years = {
+                    int(year)
+                    for year, value in series.items()
+                    if np.isfinite(float(value)) and float(value) > 0
+                }
+                common_years = valid_years if common_years is None else common_years & valid_years
+            available_years = sorted(common_years or [])
+
+            population_start_key = "population_cagr_start_year"
+            population_end_key = "population_cagr_end_year"
+            if not available_years:
+                st.info("No valid common population period is available across the displayed scenarios.")
+            else:
+                if population_start_key not in st.session_state:
+                    st.session_state[population_start_key] = (
+                        2030 if 2030 in available_years else available_years[0]
+                    )
+                elif st.session_state[population_start_key] not in available_years:
+                    st.session_state[population_start_key] = (
+                        2030 if 2030 in available_years
+                        else min(
+                            available_years,
+                            key=lambda year: abs(year - 2030),
+                        )
+                    )
+
+                selected_population_start = int(st.session_state[population_start_key])
+                later_population_years = [
+                    year for year in available_years if year > selected_population_start
+                ]
+                if population_end_key not in st.session_state:
+                    st.session_state[population_end_key] = (
+                        2050
+                        if 2050 in later_population_years
+                        else (
+                            later_population_years[-1]
+                            if later_population_years
+                            else available_years[-1]
+                        )
+                    )
+                elif int(st.session_state[population_end_key]) not in later_population_years:
+                    st.session_state[population_end_key] = (
+                        2050
+                        if 2050 in later_population_years
+                        else (
+                            later_population_years[-1]
+                            if later_population_years
+                            else selected_population_start
+                        )
+                    )
+
+                population_custom_columns = st.columns(2)
+                with population_custom_columns[0]:
+                    selected_population_start = st.selectbox(
+                        "Start year",
+                        available_years,
+                        key=population_start_key,
+                    )
+                selected_population_start = int(selected_population_start)
+                later_population_years = [
+                    year for year in available_years if year > selected_population_start
+                ]
+                if (
+                    population_end_key not in st.session_state
+                    or int(st.session_state[population_end_key]) not in later_population_years
+                ):
+                    st.session_state[population_end_key] = (
+                        2050
+                        if 2050 in later_population_years
+                        else (
+                            later_population_years[-1]
+                            if later_population_years
+                            else available_years[-1]
+                        )
+                    )
+                with population_custom_columns[1]:
+                    if later_population_years:
+                        selected_population_end = st.selectbox(
+                            "End year",
+                            later_population_years,
+                            key=population_end_key,
+                        )
+                    else:
+                        st.selectbox(
+                            "End year",
+                            [],
+                            key=population_end_key,
+                        )
+                        selected_population_end = None
+
+                if selected_population_end is not None:
+                    selected_population_end = int(selected_population_end)
+                    st.markdown(
+                        f"**Population CAGR · {selected_population_start}–"
+                        f"{selected_population_end} "
+                        f"({selected_population_end - selected_population_start} years)**"
+                    )
+                else:
+                    st.markdown("**Population CAGR · N/A**")
+
+                if population_cagr_scenarios:
+                    metric_columns = st.columns(len(population_cagr_scenarios))
+                    color_map = scenario_color_map()
+                    for column, scenario in zip(metric_columns, population_cagr_scenarios):
+                        with column:
+                            color = color_map[scenario]
+                            weight = "bold" if scenario == DEFAULT_SCENARIO else "normal"
+                            st.markdown(
+                                f"<div style='color: {color}; font-weight: {weight}; "
+                                f"margin-bottom: 0.25rem;'>● {scenario}</div>",
+                                unsafe_allow_html=True,
+                            )
+                            if selected_population_end is None:
+                                cagr_value = np.nan
+                            else:
+                                cagr_value = calculate_cagr_for_years(
+                                    population_cagr_series[scenario],
+                                    selected_population_start,
+                                    selected_population_end,
+                                )
+                            st.metric(
+                                label="",
+                                value=population_cagr_label(cagr_value),
+                            )
+
+            st.caption("CAGR is calculated using the population values for each available scenario.")
 
             st.markdown(f"#### Real GDP Population Sensitivity ({HISTORY_START_YEAR}–{FINAL_YEAR})")
             st.caption(

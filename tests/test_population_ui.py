@@ -1143,7 +1143,7 @@ class PopulationUITests(unittest.TestCase):
         self.assertEqual([element.label for element in app.radio], ["View"])
         self.assertEqual(
             [element.label for element in app.selectbox],
-            ["Economy", "Scenarios"],
+            ["Start year", "End year", "Economy", "Scenarios"],
         )
         self.assertEqual(
             [element.label for element in app.number_input],
