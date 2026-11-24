@@ -7,7 +7,7 @@ root so it can run without depending on the original repository layout.
 The app loads model-parameter defaults from the local `config` directory. The
 bundled sample's population paths are prepared using the source selections in
 `config/default_population_scenario.csv` and source files in `results/data/`.
-Default and sensitivity model runs use population columns from the currently
+Selected and sensitivity model runs use population columns from the currently
 loaded wide CSV; uploaded population values are not replaced.
 
 ---
@@ -89,7 +89,8 @@ The bundled sample's default population sources are configured per economy in
 For source-file formats, year ranges, preparation steps and scenario details,
 see the [configuration guide](./config/default_population_scenario.md).
 The app uses the population columns in the loaded wide CSV: `population_1jan`
-for Default and the Low/Medium/High columns for comparisons and sensitivity.
+for the Selected population path (internally identified as Default) and the
+Low/Medium/High columns for comparisons and sensitivity.
 Uploads keep their own population values. The separate optional Custom scenario
 uses `population_1jan_custom` when a complete valid path is available.
 
@@ -150,8 +151,8 @@ Shows APEC-wide summary metrics and an interactive map of the 21 economies
 (GDP per capita, Real GDP or Population, by model year). It appears after
 Economy Comparison and uses the standard model results, like that tab; it does
 not have a population-scenario selector. Population and population-dependent
-results use `population_1jan` from the loaded CSV (Default). The
-Default/Low/Medium/High/Custom choices are available in the Population
+results use `population_1jan` from the loaded CSV (displayed as Selected).
+The Selected/Low/Medium/High/Custom choices are available in the Population
 Scenarios and Economy Deep Dive workflows when their required columns and
 Custom coverage are present. The overview uses the default model parameters,
 not the Economy Deep Dive controls. The basemap is

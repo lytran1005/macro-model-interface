@@ -242,7 +242,7 @@ class CagrCalculationTests(unittest.TestCase):
         )
         self.assertEqual(
             long_table["Scenario"].tolist(),
-            ["High", "Medium", "Low", "Default", "Custom"],
+            ["High", "Medium", "Low", "Selected", "Custom"],
         )
         self.assertEqual(profile_table["Scenario"].tolist(), long_table["Scenario"].tolist())
 
@@ -255,7 +255,7 @@ class CagrCalculationTests(unittest.TestCase):
             (default.loc[2060] / default.loc[2025]) ** (1 / 35) - 1
         ) * 100
         medium_row = long_table[long_table["Scenario"].eq("Medium")].iloc[0]
-        default_row = long_table[long_table["Scenario"].eq("Default")].iloc[0]
+        default_row = long_table[long_table["Scenario"].eq("Selected")].iloc[0]
         self.assertEqual(medium_row["2025–2060"], f"{medium_cagr:.2f}%")
         self.assertEqual(default_row["2025–2060"], f"{default_cagr:.2f}%")
 

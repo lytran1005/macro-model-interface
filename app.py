@@ -17,7 +17,7 @@ SCENARIO_ORDER = ["Low", "Medium", "High"]
 SCENARIO_COLORS = ["#2a9d8f", "#e9c46a", "#e76f51"]
 CUSTOM_SCENARIO_COLOR = "#7b4fa3"
 DEFAULT_SCENARIO_COLOR = "#172b4d"
-SCENARIO_DISPLAY_ORDER = ["High", "Medium", "Low", "Custom", "Default"]
+SCENARIO_DISPLAY_ORDER = ["High", "Medium", "Low", "Selected", "Custom"]
 POPULATION_CAGR_SCENARIO_ORDER = ["High", "Medium", "Low", "Default", "Custom"]
 WORLD_TOPOJSON_PATH = Path(__file__).resolve().parent / "assets" / "world-110m.json"
 # ISO 3166-1 numeric codes used only to join model results to the basemap geometry.
@@ -263,7 +263,7 @@ def _population_paths_caption(
                     "researcher-provided custom projections"
                 )
             caption = (
-                "Default combines the selected historical sources ("
+                "Selected combines the selected historical sources ("
                 + _join_population_sources(historical_sources)
                 + ") through 2024 with the selected projections ("
                 + _join_population_sources(projection_sources)
@@ -285,19 +285,19 @@ def _population_paths_caption(
                 "Custom": "researcher-provided custom projections",
             }[projection_choice]
             caption = (
-                f"Default combines {historical_source} through 2024 with {projection_source} "
+                f"Selected combines {historical_source} through 2024 with {projection_source} "
                 "from 2025 onward. Low, Medium and High share the same historical population "
                 "data and use their corresponding UN DESA projections from 2025 onward."
             )
     else:
         if population_view == "Total":
             caption = (
-                "Default, Low, Medium and High use population values supplied in the uploaded "
+                "Selected, Low, Medium and High use population values supplied in the uploaded "
                 "dataset; the underlying sources are not identified."
             )
         else:
             caption = (
-                "Default, Low, Medium and High use population values supplied in the uploaded "
+                "Selected, Low, Medium and High use population values supplied in the uploaded "
                 "dataset; the underlying sources are not identified."
             )
 
@@ -306,18 +306,18 @@ def _population_paths_caption(
             caption += (
                 " A separate Custom total is available because custom population paths "
                 "cover all economies represented in the loaded data; it is distinct from "
-                "the sources used for Default."
+                "the sources used for Selected."
             )
     elif custom_codes:
         if economy_code in custom_codes:
             caption += (
                 " A separate Custom path is available for this economy and is distinct "
-                "from the sources used for Default."
+                "from the sources used for Selected."
             )
         else:
             caption += (
                 " A separate Custom path is available for other economies with complete, "
-                "valid custom data, but not for this economy; it does not affect Default."
+                "valid custom data, but not for this economy; it does not affect Selected."
             )
     return caption
 
@@ -785,6 +785,21 @@ def chart_series_order(series_values):
     return ordered + remaining
 
 
+def population_scenario_display_label(scenario):
+    """Map the internal selected-population scenario name to its UI label."""
+    return "Selected" if scenario == DEFAULT_SCENARIO else scenario
+
+
+def population_series_display_label(series):
+    """Map population chart series to labels without changing their source identifiers."""
+    if series == DEFAULT_SCENARIO:
+        return population_scenario_display_label(series)
+    if isinstance(series, str) and series.endswith(f" — {DEFAULT_SCENARIO}"):
+        economy, scenario = series.rsplit(" — ", 1)
+        return f"{economy} — {population_scenario_display_label(scenario)}"
+    return series
+
+
 def scenario_color_map():
     """Return the existing chart colour for each named population scenario."""
     return {
@@ -792,6 +807,7 @@ def scenario_color_map():
         "Medium": SCENARIO_COLORS[1],
         "Low": SCENARIO_COLORS[0],
         "Custom": CUSTOM_SCENARIO_COLOR,
+        "Selected": DEFAULT_SCENARIO_COLOR,
         "Default": DEFAULT_SCENARIO_COLOR,
     }
 
@@ -1569,7 +1585,7 @@ with active_tab:
     if active_view == VIEW_POPULATION:
         st.subheader("Population Scenarios")
         st.caption(
-            "Compare the Default, Low, Medium, High and available Custom population paths "
+            "Compare the Selected, Low, Medium, High and available Custom population paths "
             "from the currently loaded wide CSV and examine their impact on long-term GDP."
         )
 
@@ -1643,7 +1659,8 @@ with active_tab:
                     scenario_choice,
                     index=len(scenario_choice) - 1,
                     key="population_scenario_selected",
-                    help="Choose Default, High, Low, Medium, Custom (if provided), or All scenarios.",
+                    format_func=population_scenario_display_label,
+                    help="Choose Selected, High, Low, Medium, Custom (if provided), or All scenarios.",
                 )
 
                 year_from, year_to = st.columns(2)
@@ -1754,6 +1771,9 @@ with active_tab:
             population_plot["is_default"] = (
                 population_plot["series"].eq(DEFAULT_SCENARIO)
                 | population_plot["series"].str.endswith(f" — {DEFAULT_SCENARIO}")
+            )
+            population_plot["series"] = population_plot["series"].map(
+                population_series_display_label
             )
             population_series_order = chart_series_order(population_plot["series"].unique())
             population_hover = alt.selection_point(
@@ -1888,7 +1908,7 @@ with active_tab:
                 def style_scenario(row):
                     scenario = row["Scenario"]
                     color = color_map.get(scenario, DEFAULT_SCENARIO_COLOR)
-                    weight = "bold" if scenario == DEFAULT_SCENARIO else "normal"
+                    weight = "bold" if scenario == "Selected" else "normal"
                     return [
                         f"color: {color}; font-weight: {weight}"
                         if column == "Scenario"
@@ -1905,7 +1925,7 @@ with active_tab:
             long_term_periods = [(2025, 2040), (2040, 2060), (2025, 2060)]
             long_term_rows = []
             for scenario in population_cagr_scenarios:
-                row = {"Scenario": scenario}
+                row = {"Scenario": population_scenario_display_label(scenario)}
                 series = population_cagr_series[scenario]
                 for start_year, end_year in long_term_periods:
                     row[f"{start_year}–{end_year}"] = population_cagr_label(
@@ -1929,7 +1949,7 @@ with active_tab:
             ]
             profile_rows = []
             for scenario in population_cagr_scenarios:
-                row = {"Scenario": scenario}
+                row = {"Scenario": population_scenario_display_label(scenario)}
                 series = population_cagr_series[scenario]
                 for start_year, end_year in profile_periods:
                     row[f"{start_year}–{end_year}"] = population_cagr_label(
@@ -2051,10 +2071,11 @@ with active_tab:
                     for column, scenario in zip(metric_columns, population_cagr_scenarios):
                         with column:
                             color = color_map[scenario]
+                            display_scenario = population_scenario_display_label(scenario)
                             weight = "bold" if scenario == DEFAULT_SCENARIO else "normal"
                             st.markdown(
                                 f"<div style='color: {color}; font-weight: {weight}; "
-                                f"margin-bottom: 0.25rem;'>● {scenario}</div>",
+                                f"margin-bottom: 0.25rem;'>● {display_scenario}</div>",
                                 unsafe_allow_html=True,
                             )
                             if selected_population_end is None:
@@ -2161,7 +2182,6 @@ with active_tab:
                     st.caption(
                         "Real GDP paths for the selected economy under each population scenario."
                     )
-                gdp_series_order = chart_series_order(list(gdp_chart_data.columns))
                 gdp_plot = gdp_chart_data.reset_index().melt(
                     id_vars="year", var_name="series", value_name="value"
                 ).dropna(subset=["value"])
@@ -2169,6 +2189,10 @@ with active_tab:
                     gdp_plot["series"].eq(DEFAULT_SCENARIO)
                     | gdp_plot["series"].str.endswith(f" — {DEFAULT_SCENARIO}")
                 )
+                gdp_plot["series"] = gdp_plot["series"].map(
+                    population_series_display_label
+                )
+                gdp_series_order = chart_series_order(gdp_plot["series"].unique())
                 gdp_hover = alt.selection_point(
                     fields=["year"], nearest=True, on="pointerover", empty=False
                 )
@@ -2179,7 +2203,7 @@ with active_tab:
                         "series:N",
                         title="Population scenario",
                         sort=gdp_series_order,
-                        scale=alt.Scale(range=chart_series_colors(list(gdp_chart_data.columns))),
+                        scale=alt.Scale(range=chart_series_colors(gdp_plot["series"].unique())),
                     ),
                 )
                 gdp_tooltip = [
@@ -2279,7 +2303,8 @@ with active_tab:
                 deep_dive_options,
                 horizontal=True,
                 key="deep_dive_population_scenario",
-                help="Default uses population_1jan from the loaded CSV. Each selection reruns this economy using its population column and current Deep Dive parameters.",
+                format_func=population_scenario_display_label,
+                help="Selected uses population_1jan from the loaded CSV. Each selection reruns this economy using its population column and current Deep Dive parameters.",
             )
             show_9th_outlook = st.toggle(
                 "Show rebased 9th Outlook",
@@ -2470,7 +2495,7 @@ with active_tab:
             )
             if economy_error:
                 st.error(
-                    f"{deep_dive_scenario} population scenario failed for "
+                    f"{population_scenario_display_label(deep_dive_scenario)} population scenario failed for "
                     f"{sel_code}: {economy_error}"
                 )
                 deep_dive_results = pd.DataFrame(columns=results.columns)
@@ -2566,7 +2591,7 @@ with active_tab:
 
             # Population path used by the current model run
             st.markdown("#### Population Projection")
-            st.caption(f"{deep_dive_scenario} scenario")
+            st.caption(f"{population_scenario_display_label(deep_dive_scenario)} scenario")
             population_path = econ_results[
                 econ_results["variable"] == "population"
             ].set_index("year")["value"].sort_index()

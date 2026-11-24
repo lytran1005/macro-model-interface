@@ -55,9 +55,9 @@ The EGEDA workbook and the consolidated custom population workbook named
 above are tracked bundled inputs in this standalone app. Researcher-supplied
 replacement or additional source workbooks should be placed under
 `results/data/` where sample preparation or model-input preparation will run.
-Only files required by the configured default sources need to be read for the
-Default path. Sample refresh also requires all three UN DESA Low/Medium/High
-CSVs to prepare the sensitivity columns.
+Only files required by the configured sources need to be read for the
+Selected path (internally identified as Default). Sample refresh also requires
+all three UN DESA Low/Medium/High CSVs to prepare the sensitivity columns.
 
 ## Prepared wide-input scenarios
 
@@ -65,20 +65,20 @@ When the bundled sample is refreshed:
 
 | Scenario | Wide-input column | Prepared values |
 | --- | --- | --- |
-| Default | `population_1jan` | The configured historical and projection selections |
+| Selected (internal scenario: Default) | `population_1jan` | The configured historical and projection selections |
 | Low | `population_1jan_low` | The configured historical selection, then UN DESA Low from 2025 |
 | Medium | `population_1jan_medium` | The configured historical selection, then UN DESA Medium from 2025 |
 | High | `population_1jan_high` | The configured historical selection, then UN DESA High from 2025 |
 | Custom | `population_1jan_custom` | Existing optional scenario values are preserved from the sample; this column is not generated from the Custom source selection |
 
 Thus Low, Medium, and High share the configured history through 2024, but use
-their respective UN DESA projections starting in 2025. The Default projection
+their respective UN DESA projections starting in 2025. The Selected projection
 uses the `Projection` choice in the configuration and may overlap one of those
 comparison scenarios.
 
 The configured population also feeds `run_model_input_prep()` when that
 pipeline helper is run. At app runtime, the standard GDP calculation and the
-Default comparison use `population_1jan` from the currently loaded CSV. An
+Selected comparison use `population_1jan` from the currently loaded CSV. An
 uploaded CSV's existing `population_1jan` is preserved; its data is not
 replaced by this configuration. Uploaded comparison columns are likewise
 used as supplied.
@@ -86,7 +86,7 @@ used as supplied.
 ## Custom default source vs. Custom scenario
 
 The `Custom` value in this configuration selects a source for either the
-Default path's history or projection. It does not populate or enable the
+Selected path's history or projection. It does not populate or enable the
 separate `population_1jan_custom` comparison scenario.
 
 The optional Custom scenario is determined from the `population_1jan_custom`

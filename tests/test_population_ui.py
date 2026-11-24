@@ -1157,7 +1157,7 @@ class PopulationUITests(unittest.TestCase):
             element for element in app.sidebar.selectbox
             if element.label == "Scenarios"
         )
-        self.assertIn("Default", select.options)
+        self.assertIn("Selected", select.options)
         self.assertNotIn("Custom", select.options)
         charts = app.get("vega_lite_chart")
         self.assertGreaterEqual(len(charts), 2)
@@ -1576,7 +1576,7 @@ class PopulationUITests(unittest.TestCase):
     def test_deep_dive_default_and_custom_options(self):
         app = self.app_with_population("🔍 Economy Deep Dive", False)
         radio = next(element for element in app.radio if element.label == "Population Scenario")
-        self.assertIn("Default", radio.options)
+        self.assertIn("Selected", radio.options)
         self.assertNotIn("Custom", radio.options)
         radio.set_value("Default").run(timeout=120)
         self.assertFalse(app.exception)
@@ -1700,7 +1700,7 @@ class PopulationUITests(unittest.TestCase):
             if "population values supplied in the uploaded dataset" in element.value
         )
         self.assertIn("separate Custom path is available", caption)
-        self.assertIn("distinct from the sources used for Default", caption)
+        self.assertIn("distinct from the sources used for Selected", caption)
 
     def test_population_tab_blocks_incomplete_official_apec_paths(self):
         app = self.app_with_population(
@@ -1732,7 +1732,7 @@ class PopulationUITests(unittest.TestCase):
         )
         self.assertEqual(
             caption,
-            "Default combines EGEDA historical population through 2024 with "
+            "Selected combines EGEDA historical population through 2024 with "
             "researcher-provided custom projections from 2025 onward. Low, Medium "
             "and High share the same historical population data and use their "
             "corresponding UN DESA projections from 2025 onward.",
@@ -1765,7 +1765,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Default combines researcher-provided custom historical population" in element.value
+            if "Selected combines researcher-provided custom historical population" in element.value
         )
         self.assertIn("researcher-provided custom projections from 2025 onward", caption)
         self.assertNotIn("A separate Custom path", caption)
@@ -1781,7 +1781,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Default combines the selected historical sources" in element.value
+            if "Selected combines the selected historical sources" in element.value
         )
         self.assertIn(
             "Aggregate population across the economies under the selected population scenarios.",
@@ -1789,7 +1789,7 @@ class PopulationUITests(unittest.TestCase):
         )
         self.assertEqual(
             caption,
-            "Default combines the selected historical sources "
+            "Selected combines the selected historical sources "
             "(EGEDA historical population and "
             "researcher-provided custom historical population) through 2024 "
             "with the selected projections (UN DESA Medium, Low and High projections "
@@ -1817,7 +1817,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Default combines the selected historical sources" in element.value
+            if "Selected combines the selected historical sources" in element.value
         )
         self.assertNotIn("separate Custom total", caption)
 
@@ -1830,7 +1830,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Default combines the selected historical sources" in element.value
+            if "Selected combines the selected historical sources" in element.value
         )
         self.assertIn("separate Custom total is available", caption)
         self.assertIn("cover all economies represented", caption)

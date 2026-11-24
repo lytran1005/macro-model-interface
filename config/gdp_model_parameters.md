@@ -229,7 +229,7 @@ When an economy's projected GDP seems too high or too low:
   edited for a parameter tweak. Editing one cell changes only that economy.
 - **Compare population paths with consistent parameters.** The app's
   population sensitivity run uses the same loaded parameter set for the
-  Default, Low, Medium, High and available Custom population paths. Deep Dive
+  Selected, Low, Medium, High and available Custom population paths. Deep Dive
   parameter controls apply only to its selected economy and view.
 - **PNG's depreciation is not in this file.** PNG is missing from PWT, so its
   assumed depreciation/output-capital ratio is a constant in the upstream
