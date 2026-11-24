@@ -17,6 +17,41 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+
+def calculate_cagr(start_value, end_value, years):
+    """Return CAGR as a decimal fraction, or NaN for invalid endpoints and periods."""
+    try:
+        start_value = float(start_value)
+        end_value = float(end_value)
+        years = float(years)
+    except (TypeError, ValueError, OverflowError):
+        return np.nan
+    if (
+        not np.isfinite(start_value)
+        or not np.isfinite(end_value)
+        or start_value <= 0
+        or end_value <= 0
+        or not np.isfinite(years)
+        or years <= 0
+    ):
+        return np.nan
+    return (end_value / start_value) ** (1 / years) - 1
+
+
+def calculate_cagr_for_years(series, start_year, end_year):
+    """Calculate CAGR from a year-indexed positive-valued time series."""
+    if pd.isna(start_year) or pd.isna(end_year):
+        return np.nan
+    if int(end_year) <= int(start_year):
+        return np.nan
+    start_year = int(start_year)
+    end_year = int(end_year)
+    if start_year not in series.index or end_year not in series.index:
+        return np.nan
+    start_value = series.loc[start_year]
+    end_value = series.loc[end_year]
+    return calculate_cagr(start_value, end_value, end_year - start_year)
+
 PROJECT_ROOT = Path(__file__).resolve().parent
 MACRO_DIR = PROJECT_ROOT / "macro_model"
 RESULTS_DIR = PROJECT_ROOT / "results"

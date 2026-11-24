@@ -111,6 +111,8 @@ from core import (
     load_gdp_model_parameters,
     load_economies,
     economy_code_map,
+    calculate_cagr,
+    calculate_cagr_for_years,
     run_analysis,
     wide_to_long,
     parse_params_csv,
@@ -808,13 +810,6 @@ def chart_series_colors(series_values):
         )
         colors.append(color_map.get(scenario, "#7fb3d5"))
     return colors
-
-
-def calculate_cagr(start_value, end_value, years):
-    """Return CAGR as a decimal fraction, given start/end values and the elapsed years."""
-    if pd.isna(start_value) or pd.isna(end_value) or start_value <= 0 or years <= 0:
-        return np.nan
-    return (end_value / start_value) ** (1 / years) - 1
 
 
 @st.cache_resource
@@ -2387,33 +2382,144 @@ with active_tab:
                 st.markdown("##### 4. GDP Per Capita (USD PPP)")
                 render_interactive_line_chart(gdp_pc, "GDP per capita (2021 USD PPP)")
 
-            st.markdown("#### Compound Annual Growth Rate of GDP")
+            st.markdown("#### GDP Compound Annual Growth Rate (CAGR)")
+
             gdp_series = (
                 econ_results[econ_results["variable"] == "real_GDP"]
                 .loc[:, ["year", "value"]]
-                .dropna()
+                .copy()
+            )
+            gdp_series["year"] = pd.to_numeric(gdp_series["year"], errors="coerce")
+            gdp_series["value"] = pd.to_numeric(gdp_series["value"], errors="coerce")
+            gdp_series = (
+                gdp_series.dropna(subset=["year", "value"])
                 .sort_values("year")
+                .drop_duplicates("year", keep="last")
                 .set_index("year")["value"]
             )
-            cagr_rows = []
-            for start_year, end_year in [(2025, 2040), (2040, 2060), (2025, 2060)]:
-                if start_year not in gdp_series.index or end_year not in gdp_series.index:
-                    continue
-                years = end_year - start_year
-                cagr = calculate_cagr(float(gdp_series[start_year]), float(gdp_series[end_year]), years)
-                cagr_rows.append(
-                    {
-                        "Period": f"{start_year}–{end_year}",
-                        "CAGR": cagr,
-                    }
+
+            def cagr_for_years(series, start_year, end_year):
+                return calculate_cagr_for_years(series, start_year, end_year)
+
+            def cagr_label(value):
+                return f"{value * 100:.2f}%" if pd.notna(value) and np.isfinite(value) else "N/A"
+
+            st.markdown("##### Long-term growth summary")
+            long_term_periods = [(2025, 2040), (2040, 2060), (2025, 2060)]
+            long_term_columns = st.columns(len(long_term_periods))
+            for column, (start_year, end_year) in zip(long_term_columns, long_term_periods):
+                with column:
+                    st.metric(
+                        f"{start_year}–{end_year}",
+                        cagr_label(cagr_for_years(gdp_series, start_year, end_year)),
+                    )
+
+            st.markdown("##### Five-year GDP growth profile")
+            profile_periods = [(2025, 2030), (2030, 2035), (2035, 2040),
+                               (2040, 2045), (2045, 2050), (2050, 2055),
+                               (2055, 2060)]
+            profile_df = pd.DataFrame(
+                [[
+                    cagr_label(cagr_for_years(gdp_series, start_year, end_year))
+                    for start_year, end_year in profile_periods
+                ]],
+                columns=[
+                    f"{start_year}–{end_year}"
+                    for start_year, end_year in profile_periods
+                ],
+            )
+            st.dataframe(profile_df, use_container_width=True, hide_index=True)
+
+            st.markdown("##### Custom-period CAGR")
+            available_years = sorted(
+                int(year)
+                for year in gdp_series.index
+                if np.isfinite(float(gdp_series.loc[year]))
+                and float(gdp_series.loc[year]) > 0
+            )
+
+            start_key = "deep_dive_cagr_start_year"
+            end_key = "deep_dive_cagr_end_year"
+            if not available_years:
+                st.info("GDP values are not available for a custom-period CAGR.")
+            else:
+                if start_key not in st.session_state:
+                    st.session_state[start_key] = 2030 if 2030 in available_years else available_years[0]
+                elif st.session_state[start_key] not in available_years:
+                    st.session_state[start_key] = (
+                        2030 if 2030 in available_years
+                        else min(available_years, key=lambda year: abs(year - 2030))
+                    )
+
+                selected_start = int(st.session_state[start_key])
+                later_years = [year for year in available_years if year > selected_start]
+
+                if end_key not in st.session_state:
+                    st.session_state[end_key] = 2050 if 2050 in later_years else (
+                        later_years[-1] if later_years else available_years[-1]
+                    )
+                elif st.session_state[end_key] not in later_years:
+                    st.session_state[end_key] = (
+                        2050 if 2050 in later_years
+                        else (later_years[-1] if later_years else selected_start)
+                    )
+
+                custom_columns = st.columns(2)
+                with custom_columns[0]:
+                    selected_start = st.selectbox(
+                        "Start year",
+                        available_years,
+                        key=start_key,
+                    )
+                selected_start = int(selected_start)
+                later_years = [year for year in available_years if year > selected_start]
+                if (
+                    end_key not in st.session_state
+                    or int(st.session_state[end_key]) not in later_years
+                ):
+                    st.session_state[end_key] = (
+                        2050 if 2050 in later_years
+                        else (later_years[-1] if later_years else available_years[-1])
+                    )
+
+                with custom_columns[1]:
+                    if later_years:
+                        selected_end = st.selectbox(
+                            "End year",
+                            later_years,
+                            key=end_key,
+                        )
+                    else:
+                        st.selectbox(
+                            "End year",
+                            [],
+                            key=end_key,
+                        )
+                        selected_end = None
+
+                if selected_end is None:
+                    custom_cagr = np.nan
+                else:
+                    custom_cagr = cagr_for_years(
+                        gdp_series,
+                        int(selected_start),
+                        int(selected_end),
+                    )
+                st.markdown(
+                    f"**GDP CAGR · {int(selected_start)}–"
+                    f"{int(selected_end) if selected_end is not None else 'N/A'}"
+                    f" ({int(selected_end) - int(selected_start) if selected_end is not None else 0} years)**"
+                )
+                st.markdown(
+                    f"<div style='font-size: 2rem; font-weight: 600;'>"
+                    f"{cagr_label(custom_cagr)}</div>",
+                    unsafe_allow_html=True,
                 )
 
-            if cagr_rows:
-                cagr_df = pd.DataFrame(cagr_rows)
-                cagr_df["CAGR"] = cagr_df["CAGR"].map(lambda x: f"{x * 100:.2f}%" if pd.notna(x) else "N/A")
-                st.dataframe(cagr_df, use_container_width=True, hide_index=True)
-            else:
-                st.info("GDP values for the requested CAGR windows are not available for this economy.")
+            st.caption(
+                "CAGR is calculated from the active GDP series, which may include "
+                "historical data, externally supplied projections and model-generated projections."
+            )
 
     # --- TAB 3: Combined Results & Export ---------------------------------------
     if active_view == VIEW_DATA:
