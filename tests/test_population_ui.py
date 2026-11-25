@@ -1765,10 +1765,23 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Selected combines researcher-provided custom historical population" in element.value
+            if "Selected combines EGEDA historical population" in element.value
         )
+        self.assertIn("EGEDA historical population through 2024", caption)
         self.assertIn("researcher-provided custom projections from 2025 onward", caption)
         self.assertNotIn("A separate Custom path", caption)
+
+        selections = core.load_default_population_scenarios()
+        selections["16_RUS"]["Historical to 2024"] = "Custom"
+        with patch.object(core, "load_default_population_scenarios", return_value=selections):
+            app.run(timeout=120)
+            caption = next(
+                element.value
+                for element in app.caption
+                if "Selected combines researcher-provided custom historical population" in element.value
+            )
+            self.assertIn("researcher-provided custom projections from 2025 onward", caption)
+            self.assertNotIn("A separate Custom path", caption)
 
     def test_total_population_caption_summarizes_sources_and_custom_coverage(self):
         app = self.app_with_population(
@@ -1790,17 +1803,28 @@ class PopulationUITests(unittest.TestCase):
         self.assertEqual(
             caption,
             "Selected combines the selected historical sources "
-            "(EGEDA historical population and "
-            "researcher-provided custom historical population) through 2024 "
+            "(EGEDA historical population) through 2024 "
             "with the selected projections (UN DESA Medium, Low and High projections "
             "and researcher-provided custom projections) from 2025 onward. Low, "
             "Medium and High share the same historical data and use their "
             "corresponding UN DESA projections from 2025 onward.",
         )
         self.assertIn("EGEDA historical population", caption)
-        self.assertIn("researcher-provided custom historical population", caption)
+        self.assertNotIn("researcher-provided custom historical population", caption)
         self.assertNotIn("Aggregate population", caption)
         self.assertNotIn("separate Custom total", caption)
+
+        selections = core.load_default_population_scenarios()
+        selections["16_RUS"]["Historical to 2024"] = "Custom"
+        with patch.object(core, "load_default_population_scenarios", return_value=selections):
+            app.run(timeout=120)
+            caption = next(
+                element.value for element in app.caption
+                if "Selected combines the selected historical sources" in element.value
+            )
+            self.assertIn("EGEDA historical population", caption)
+            self.assertIn("researcher-provided custom historical population", caption)
+            self.assertIn("researcher-provided custom projections", caption)
 
         data = app.session_state["df_wide"]
         first_economy = data["economy_code"].iloc[0]
