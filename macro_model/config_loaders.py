@@ -5,6 +5,7 @@ These files are the single source of truth for:
   - economies.csv                    canonical economy names and codes
   - gdp_model_parameters.csv         per-economy GDP model parameters
   - default_population_scenario.csv  per-economy population source selections
+  - default_gdp_scenario.csv         per-economy GDP source selections
 """
 
 import math
@@ -15,6 +16,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paths import CONFIG_DIR
+from model import HISTORY_START_YEAR, jump_off_year_for_economy
 
 #%%
 # functions
@@ -70,6 +72,52 @@ def load_default_population_scenarios(filename="default_population_scenario.csv"
             raise ValueError(
                 f"{path} has invalid {column} choices: "
                 f"{invalid.to_dict('records')}. Expected one of {sorted(choices)}."
+            )
+    return df.set_index("economy_code").to_dict(orient="index")
+
+
+def load_default_gdp_scenarios(filename="default_gdp_scenario.csv"):
+    """Return validated GDP source selections and period boundaries."""
+    path = CONFIG_DIR / filename
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    columns = [
+        "economy_code", "historical_source", "historical_end_year",
+        "near_term_source", "near_term_end_year", "projection_override",
+    ]
+    missing = set(columns) - set(df.columns)
+    if missing:
+        raise ValueError(f"{path} is missing columns: {sorted(missing)}")
+    df = df[columns].apply(lambda column: column.str.strip())
+    if (df["economy_code"] == "").any() or df["economy_code"].duplicated().any():
+        raise ValueError(f"{path} must contain exactly one row per economy code.")
+    expected = set(economy_codes())
+    actual = set(df["economy_code"])
+    if expected != actual:
+        raise ValueError(
+            f"{path} economy codes do not match config/economies.csv. "
+            f"Missing: {sorted(expected - actual)}, unexpected: {sorted(actual - expected)}"
+        )
+    for column, choices in [
+        ("historical_source", {"EGEDA", "WDI", "IMF", "Custom"}),
+        ("near_term_source", {"WDI", "IMF"}),
+        ("projection_override", {"Custom", "None"}),
+    ]:
+        invalid = df.loc[~df[column].isin(choices), ["economy_code", column]]
+        if not invalid.empty:
+            raise ValueError(f"{path} has invalid {column} choices: {invalid.to_dict('records')}.")
+    for column in ["historical_end_year", "near_term_end_year"]:
+        valid = df[column].str.fullmatch(r"[0-9]+")
+        if not valid.all():
+            raise ValueError(f"{path} {column} must contain integer years.")
+        df[column] = df[column].map(int)
+    for row in df.itertuples(index=False):
+        anchor = jump_off_year_for_economy(row.economy_code)
+        if row.near_term_end_year != anchor:
+            raise ValueError(f"{path} near_term_end_year for {row.economy_code} must be {anchor}.")
+        if not HISTORY_START_YEAR <= row.historical_end_year < anchor:
+            raise ValueError(
+                f"{path} historical_end_year for {row.economy_code} must be "
+                f"between {HISTORY_START_YEAR} and {anchor - 1}."
             )
     return df.set_index("economy_code").to_dict(orient="index")
 

@@ -55,8 +55,9 @@ For normal use, start only the Streamlit app:
    you do not need to run those files separately. The app reads the bundled
    `sample_wide_input.csv` or a CSV uploaded in the interface.
 
-After changing `config/default_population_scenario.csv` or the prepared source
-files in `results/data/`, refresh the bundled sample from the project folder:
+After changing `config/default_population_scenario.csv`,
+`config/default_gdp_scenario.csv`, or the prepared source files in
+`results/data/`, refresh the bundled sample from the project folder:
 
 ```powershell
 python -c "import generate_samples; print(generate_samples.refresh_streamlit_samples())"
@@ -64,12 +65,16 @@ python -c "import generate_samples; print(generate_samples.refresh_streamlit_sam
 
 The refresh function rebuilds `sample_wide_input.csv` from the prepared outputs
 and reports the files written. It returns an empty list when its required
-pipeline CSVs are unavailable; selected population sources that are missing or
-invalid raise an error. In the full data pipeline, refresh after upstream
+non-GDP pipeline CSVs are unavailable; missing selected GDP sources or the
+Chinese Taipei historical savings source raise an error. Selected population
+sources that are missing or invalid also raise an error. In the full data pipeline, refresh after upstream
 scripts have finished writing `results/`. Those scripts are not part of this
 standalone interface. To use the current sample without changing its defaults,
 skip the refresh. Reload the sample in the app or restart the app after a
 refresh; editing configuration alone does not update an already loaded sample.
+`macro_model/prepare_model_inputs.py` is an independent pipeline helper; the
+bundled sample generator does not call it. The app derives its model inputs
+from the loaded wide CSV.
 
 ---
 
@@ -108,8 +113,7 @@ the Medium path. Entirely blank economies have no Custom scenario; partially
 blank paths are not offered, and invalid supplied values are rejected.
 
 Each valid wide-input upload replaces the currently active wide dataset; uploads
-are not merged with previous uploads or the bundled repository GDP override
-file. While an uploaded CSV remains selected, it takes priority over **Use
+are not merged with previous uploads or the bundled sample. While an uploaded CSV remains selected, it takes priority over **Use
 Pipeline Sample Data**. Remove the selected upload before loading the bundled
 sample. Wide-input uploads are separate from the global **Upload Custom
 Parameters CSV** workflow.
@@ -122,15 +126,17 @@ of dataset coverage.
 
 ### GDP projection inputs
 
-The bundled sample uses `results/data/custom_gdp_partial_projection_overrides.csv`
-for valid non-CT GDP values supplied after WDI 2025. Those values are used
-unchanged through their final supplied year; model GDP calculation resumes in
-the following year. This repository-level file is applied only when the bundled
-sample is selected.
+The bundled sample contains the GDP values selected by
+`config/default_gdp_scenario.csv` when the sample is refreshed. The optional
+custom source is `results/data/custom_gdp_overrides.csv`; it is not read at
+runtime. Configuration or source changes take effect after sample regeneration
+and reloading the sample. See the [GDP configuration guide](./config/default_gdp_scenario.md)
+for source choices, CSV format, and transition reports.
 
-An uploaded wide CSV does not use that repository file. Instead, finite,
-positive `Real GDP PPP 2021 USD` values after the normal source cutoff are
-preserved as user-supplied projections. The annual path must be continuous from
+Both bundled and uploaded wide CSVs use their own finite, positive
+`Real GDP PPP 2021 USD` values after the model anchor as supplied projections.
+Uploaded data remain independent of the bundled configuration and source files.
+The annual path must be continuous from
 2026 for non-CT economies or 2032 for Chinese Taipei, through the final supplied
 year. Capital and other model state continue evolving during supplied years, and
 APERC model GDP resumes in the next year. With no future GDP values, the normal

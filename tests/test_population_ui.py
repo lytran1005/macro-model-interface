@@ -349,6 +349,7 @@ class PopulationUITests(unittest.TestCase):
                 )
 
         data.loc[australia & data["year"].eq(2026), "Real GDP PPP 2021 USD"] = 1_800_000
+        data.loc[australia & data["year"].eq(2027), "Real GDP PPP 2021 USD"] = float("nan")
         data.loc[australia & data["year"].eq(2028), "Real GDP PPP 2021 USD"] = 1_900_000
         self.file_uploader(app, "Upload Model Input Data CSV").set_value(
             ("gapped-gdp.csv", data.to_csv(index=False).encode(), "text/csv")
@@ -943,13 +944,13 @@ class PopulationUITests(unittest.TestCase):
             for caption in bundled_captions
         ))
         self.assertTrue(any(
-            "World Bank WDI data through 2025; model-generated projections "
+            "Non-CT economies: prepared GDP through 2025; model-generated projections "
             "generally begin in 2026"
             in caption
             for caption in bundled_captions
         ))
         self.assertTrue(any(
-            "IMF WEO data through 2031; model-generated projections generally "
+            "Chinese Taipei: prepared GDP through 2031; model-generated projections generally "
             "begin in 2032"
             in caption
             for caption in bundled_captions
@@ -1900,7 +1901,7 @@ class PopulationUITests(unittest.TestCase):
         bottom = next(
             caption for caption in captions if caption.startswith("Real GDP (Millions")
         )
-        self.assertIn("World Bank WDI through 2025", bottom)
+        self.assertIn("prepared sample supplies GDP through the 2025 model anchor", bottom)
         self.assertIn("Researcher-supplied projections are retained through 2030", bottom)
         self.assertIn("remaining projections from 2031 onward", bottom)
 
@@ -1916,7 +1917,7 @@ class PopulationUITests(unittest.TestCase):
             for element in app.caption
             if element.value.startswith("Real GDP (Millions")
         )
-        self.assertIn("IMF WEO through 2031", bottom)
+        self.assertIn("prepared sample supplies GDP through the 2031 model anchor", bottom)
         self.assertIn("projections from 2032 onward", bottom)
         self.assertNotIn("Researcher-supplied projections are retained through", bottom)
 
@@ -1940,8 +1941,7 @@ class PopulationUITests(unittest.TestCase):
         bottom = next(
             caption for caption in captions if caption.startswith("Real GDP (Millions")
         )
-        self.assertIn("World Bank WDI through 2025 for non-CT economies", bottom)
-        self.assertIn("IMF WEO through 2031 for CT", bottom)
+        self.assertIn("prepared sample supplies historical and near-term GDP", bottom)
         self.assertIn("after each economy's final supplied year", bottom)
         self.assertIn("2026 for non-CT economies and 2032 for CT", bottom)
 
@@ -1953,6 +1953,10 @@ class PopulationUITests(unittest.TestCase):
             data_source="uploaded",
             population_view="By Economy",
         )
+        data = app.session_state["df_wide"].copy()
+        data.loc[data["economy_code"].eq("01_AUS") & data["year"].gt(2025), "Real GDP PPP 2021 USD"] = float("nan")
+        app.session_state["df_wide"] = data
+        app.run(timeout=120)
         bottom = next(
             element.value
             for element in app.caption
@@ -1993,8 +1997,8 @@ class PopulationUITests(unittest.TestCase):
 
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). Historical GDP uses World Bank WDI "
-            "through 2025. Researcher-supplied projections are retained through "
+            "Real GDP (Millions 2021 USD PPP). The prepared sample supplies GDP through "
+            "the 2025 model anchor. Researcher-supplied projections are retained through "
             "2030, after which the model generates the remaining projections from "
             "2031 onward.",
         )
@@ -2005,8 +2009,8 @@ class PopulationUITests(unittest.TestCase):
         economy_picker.set_value("05_PRC").run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). Historical GDP uses World Bank WDI "
-            "through 2025; the model generates projections from 2026 onward.",
+            "Real GDP (Millions 2021 USD PPP). The prepared sample supplies GDP through "
+            "the 2025 model anchor; the model generates projections from 2026 onward.",
         )
 
         economy_picker = next(
@@ -2015,10 +2019,13 @@ class PopulationUITests(unittest.TestCase):
         economy_picker.set_value("18_CT").run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). IMF WEO data and projections extend "
-            "through 2031; the model generates projections from 2032 onward.",
+            "Real GDP (Millions 2021 USD PPP). The prepared sample supplies GDP through "
+            "the 2031 model anchor; the model generates projections from 2032 onward.",
         )
 
+        data = app.session_state["df_wide"].copy()
+        data.loc[data["economy_code"].eq("01_AUS") & data["year"].gt(2025), "Real GDP PPP 2021 USD"] = float("nan")
+        app.session_state["df_wide"] = data
         app.session_state["data_source"] = "uploaded"
         app.run(timeout=120)
         self.assertEqual(
@@ -2052,6 +2059,28 @@ class PopulationUITests(unittest.TestCase):
             "used as supplied. Future GDP projections are retained through 2027, "
             "after which the model generates the remaining projections from 2028 onward.",
         )
+
+    def test_bundled_gdp_reload_refreshes_cached_results(self):
+        app = self.app_with_population(
+            "🔍 Economy Deep Dive", False, economy_code="01_AUS", data_source="bundled"
+        )
+        def plotted_2026():
+            chart = self.chart_values(app)
+            return chart.loc[
+                chart.year.eq(2026) & chart.series.eq("10th Outlook projection"), "value"
+            ].iloc[0]
+
+        original = plotted_2026()
+        data = app.session_state["df_wide"].copy()
+        data.loc[data.year.eq(2026), "Real GDP PPP 2021 USD"] = 1234567.0
+        app.session_state["df_wide"] = data
+        app.run(timeout=120)
+        self.assertFalse(app.exception, [element.value for element in app.exception])
+        self.assertEqual(plotted_2026(), 1234567.0)
+
+        next(button for button in app.sidebar.button if button.label == "Use Pipeline Sample Data").click().run(timeout=120)
+        self.assertFalse(app.exception, [element.value for element in app.exception])
+        self.assertEqual(plotted_2026(), original)
 
 
 if __name__ == "__main__":

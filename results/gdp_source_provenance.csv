@@ -1,0 +1,45 @@
+economy_code,economy,period,source,start_year,end_year,observations
+01_AUS,Australia,historical,WDI,1990,2024,35
+01_AUS,Australia,near_term,WDI,2025,2025,1
+01_AUS,Australia,projection_override,Custom,2026,2030,5
+02_BD,Brunei Darussalam,historical,WDI,1990,2024,35
+02_BD,Brunei Darussalam,near_term,WDI,2025,2025,1
+03_CDA,Canada,historical,WDI,1990,2024,35
+03_CDA,Canada,near_term,WDI,2025,2025,1
+04_CHL,Chile,historical,WDI,1990,2024,35
+04_CHL,Chile,near_term,WDI,2025,2025,1
+04_CHL,Chile,projection_override,Custom,2026,2031,6
+05_PRC,China,historical,WDI,1990,2024,35
+05_PRC,China,near_term,WDI,2025,2025,1
+06_HKC,"Hong Kong, China",historical,WDI,1990,2024,35
+06_HKC,"Hong Kong, China",near_term,WDI,2025,2025,1
+07_INA,Indonesia,historical,WDI,1990,2024,35
+07_INA,Indonesia,near_term,WDI,2025,2025,1
+08_JPN,Japan,historical,WDI,1990,2024,35
+08_JPN,Japan,near_term,WDI,2025,2025,1
+09_ROK,Korea,historical,WDI,1990,2024,35
+09_ROK,Korea,near_term,WDI,2025,2025,1
+10_MAS,Malaysia,historical,WDI,1990,2024,35
+10_MAS,Malaysia,near_term,WDI,2025,2025,1
+11_MEX,Mexico,historical,WDI,1990,2024,35
+11_MEX,Mexico,near_term,WDI,2025,2025,1
+12_NZ,New Zealand,historical,WDI,1990,2024,35
+12_NZ,New Zealand,near_term,WDI,2025,2025,1
+13_PNG,Papua New Guinea,historical,WDI,1990,2024,35
+13_PNG,Papua New Guinea,near_term,WDI,2025,2025,1
+14_PE,Peru,historical,WDI,1990,2024,35
+14_PE,Peru,near_term,WDI,2025,2025,1
+15_PHL,Philippines,historical,WDI,1990,2024,35
+15_PHL,Philippines,near_term,WDI,2025,2025,1
+16_RUS,Russia,historical,WDI,1990,2024,35
+16_RUS,Russia,near_term,WDI,2025,2025,1
+17_SGP,Singapore,historical,WDI,1990,2024,35
+17_SGP,Singapore,near_term,WDI,2025,2025,1
+18_CT,Chinese Taipei,historical,IMF,1990,2024,35
+18_CT,Chinese Taipei,near_term,IMF,2025,2031,7
+19_THA,Thailand,historical,WDI,1990,2024,35
+19_THA,Thailand,near_term,WDI,2025,2025,1
+20_USA,United States of America,historical,WDI,1990,2024,35
+20_USA,United States of America,near_term,WDI,2025,2025,1
+21_VN,Viet Nam,historical,WDI,1990,2024,35
+21_VN,Viet Nam,near_term,WDI,2025,2025,1

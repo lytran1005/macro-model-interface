@@ -192,6 +192,10 @@ class SavingsSampleSourceTests(unittest.TestCase):
              patch.object(generate_samples, "RESULTS_DATA_DIR", self.data_dir), \
              patch.object(generate_samples, "load_economies", return_value=self.economies), \
              patch.object(generate_samples, "load_default_population", return_value=self.population), \
+             patch.object(generate_samples, "load_default_gdp", return_value=(
+                 pd.DataFrame(columns=["economy_code", "economy", "year", "variable", "value", "source", "period"]),
+                 pd.DataFrame(),
+             )), \
              patch.object(
                  generate_samples,
                  "load_population_sensitivity_paths",

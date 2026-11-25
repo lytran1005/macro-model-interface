@@ -20,7 +20,9 @@ class GdpProjectionOverrideTests(unittest.TestCase):
         cls.gdp_column = "Real GDP PPP 2021 USD"
 
     def economy_input(self, code):
-        return self.sample[self.sample["economy_code"] == code].copy()
+        data = self.sample[self.sample["economy_code"] == code].copy()
+        data.loc[data["year"] > core.jump_off_year_for_economy(code), self.gdp_column] = float("nan")
+        return data
 
     @staticmethod
     def real_gdp_at(results, code, year):
@@ -31,33 +33,14 @@ class GdpProjectionOverrideTests(unittest.TestCase):
         ]
         return row["value"].iloc[0]
 
-    def test_repository_overrides_are_loaded_only_when_explicitly_enabled(self):
-        wide = self.economy_input("01_AUS")
-        source = core.load_repository_gdp_overrides()
-        australia = source[source["economy_code"] == "01_AUS"].set_index("year")
-        self.assertEqual(australia.index.tolist(), list(range(2026, 2031)))
-
-        baseline, _, baseline_errors = core.run_analysis(
-            core.wide_to_long(wide), self.params
-        )
-        bundled, _, bundled_errors = core.run_analysis(
-            core.wide_to_long(wide),
-            self.params,
-            use_repository_gdp_overrides=True,
-        )
-        self.assertEqual(baseline_errors, [])
-        self.assertEqual(bundled_errors, [])
-        self.assertNotAlmostEqual(
-            self.real_gdp_at(baseline, "01_AUS", 2026),
-            australia.loc[2026, "value"],
-        )
-        self.assertAlmostEqual(
-            self.real_gdp_at(bundled, "01_AUS", 2026),
-            australia.loc[2026, "value"],
-        )
-        scenarios, scenario_errors = core.run_uploaded_population_gdp_scenarios(
-            wide, self.params, use_repository_gdp_overrides=True
-        )
+    def test_bundled_values_are_used_for_all_population_scenarios(self):
+        wide = self.sample[self.sample.economy_code.eq("01_AUS")].copy()
+        supplied = wide.set_index("year")[self.gdp_column]
+        self.assertEqual(supplied.loc[2026:2030].notna().sum(), 5)
+        bundled, _, errors = core.run_analysis(core.wide_to_long(wide), self.params)
+        self.assertEqual(errors, [])
+        self.assertEqual(self.real_gdp_at(bundled, "01_AUS", 2026), supplied.loc[2026])
+        scenarios, scenario_errors = core.run_uploaded_population_gdp_scenarios(wide, self.params)
         self.assertEqual(scenario_errors, [])
         for scenario in ["Default", "Low", "Medium", "High"]:
             value = scenarios[
@@ -65,7 +48,7 @@ class GdpProjectionOverrideTests(unittest.TestCase):
                 & (scenarios["scenario"] == scenario)
                 & (scenarios["year"] == 2026)
             ]["value"].iloc[0]
-            self.assertAlmostEqual(value, australia.loc[2026, "value"])
+            self.assertEqual(value, supplied.loc[2026])
 
     def test_uploaded_values_are_preserved_across_population_scenarios(self):
         wide = self.economy_input("01_AUS")
@@ -135,6 +118,7 @@ class GdpProjectionOverrideTests(unittest.TestCase):
 
     def test_uploaded_blank_gdp_and_custom_population_scenarios(self):
         wide = self.sample[self.sample["economy_code"].isin(["01_AUS", "04_CHL"])].copy()
+        wide.loc[wide["year"] > 2025, self.gdp_column] = float("nan")
         wide["population_1jan_custom"] = ""
         australia = wide["economy_code"].eq("01_AUS")
         wide.loc[australia, "population_1jan_custom"] = (

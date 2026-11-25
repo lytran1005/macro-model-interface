@@ -105,7 +105,6 @@ from core import (
     custom_population_status,
     population_scenarios_from_wide,
     load_default_population_scenarios,
-    load_repository_gdp_overrides,
     run_uploaded_population_gdp_scenarios,
     run_uploaded_population_scenario,
     uploaded_gdp_projection_overrides,
@@ -476,10 +475,8 @@ def _population_gdp_scenario_coverage_error(scenarios, df_wide):
 
 
 @st.cache_data(show_spinner="Deriving inputs and running Solow-Swan model for all economies...")
-def cached_run(df, params, use_repository_gdp_overrides=False):
-    return run_analysis(
-        df, params, use_repository_gdp_overrides=use_repository_gdp_overrides
-    )
+def cached_run(df, params):
+    return run_analysis(df, params)
 
 
 @st.cache_data(show_spinner="Loading population scenarios...")
@@ -488,35 +485,26 @@ def cached_population_scenarios(df_wide):
 
 
 @st.cache_data(show_spinner="Running GDP population-sensitivity projections...")
-def cached_population_gdp_scenarios(
-    df_wide, params, use_repository_gdp_overrides=False
-):
-    return run_uploaded_population_gdp_scenarios(
-        df_wide, params, use_repository_gdp_overrides=use_repository_gdp_overrides
-    )
+def cached_population_gdp_scenarios(df_wide, params):
+    return run_uploaded_population_gdp_scenarios(df_wide, params)
 
 
-def _gdp_projection_override_end_years(
-    df_wide, economy_codes, use_repository_gdp_overrides
-):
+def _gdp_projection_override_end_years(df_wide, economy_codes):
     economy_codes = sorted({str(code) for code in economy_codes})
     if not economy_codes:
         return {}
 
-    if use_repository_gdp_overrides:
-        overrides = load_repository_gdp_overrides()
-    else:
-        long_input = wide_to_long(df_wide)
-        override_frames = [
-            uploaded_gdp_projection_overrides(long_input, code)
-            for code in economy_codes
-        ]
-        populated_frames = [frame for frame in override_frames if not frame.empty]
-        overrides = (
-            pd.concat(populated_frames, ignore_index=True)
-            if populated_frames
-            else pd.DataFrame(columns=["economy_code", "year", "value"])
-        )
+    long_input = wide_to_long(df_wide)
+    override_frames = [
+        uploaded_gdp_projection_overrides(long_input, code)
+        for code in economy_codes
+    ]
+    populated_frames = [frame for frame in override_frames if not frame.empty]
+    overrides = (
+        pd.concat(populated_frames, ignore_index=True)
+        if populated_frames
+        else pd.DataFrame(columns=["economy_code", "year", "value"])
+    )
 
     overrides = overrides[overrides["economy_code"].astype(str).isin(economy_codes)]
     if overrides.empty:
@@ -540,20 +528,10 @@ def _gdp_sensitivity_bottom_caption(
             standard_starts.append(f"{LAST_IMF_YEAR + 1} for CT")
 
         if is_bundled:
-            historical_sources = []
-            if any(code != "18_CT" for code in economy_codes):
-                historical_sources.append(
-                    f"World Bank WDI through {LAST_WDI_YEAR} for non-CT economies"
-                )
-            if "18_CT" in economy_codes:
-                historical_sources.append(
-                    f"IMF WEO through {LAST_IMF_YEAR} for CT"
-                )
             return (
                 unit
-                + " The prepared sample uses "
-                + " and ".join(historical_sources)
-                + ". Researcher-supplied projections are retained where available; "
+                + " The prepared sample supplies historical and near-term GDP. "
+                "Additional supplied projections are retained where available; "
                 "the model generates the remaining projections after each economy's "
                 "final supplied year. Without additional supplied projections, model "
                 "generation starts in "
@@ -573,12 +551,9 @@ def _gdp_sensitivity_bottom_caption(
 
     jump_off_year = jump_off_year_for_economy(economy_code)
     if is_bundled:
-        historical_source = (
-            "IMF WEO" if economy_code == "18_CT" else "World Bank WDI"
-        )
         caption = (
-            f"{unit} In the prepared sample, historical GDP uses {historical_source} "
-            f"through {jump_off_year}."
+            f"{unit} The prepared sample supplies GDP through the "
+            f"{jump_off_year} model anchor."
         )
     else:
         caption = f"{unit} GDP values come from the uploaded data."
@@ -614,14 +589,7 @@ def _deep_dive_gdp_caption(is_bundled, economy_code, override_end_years):
     supplied_end_year = override_end_years.get(economy_code)
 
     if is_bundled:
-        if economy_code == "18_CT":
-            historical_period = (
-                f"IMF WEO data and projections extend through {jump_off_year}"
-            )
-        else:
-            historical_period = (
-                f"Historical GDP uses World Bank WDI through {jump_off_year}"
-            )
+        historical_period = f"The prepared sample supplies GDP through the {jump_off_year} model anchor"
         if supplied_end_year is not None:
             return (
                 f"{unit} {historical_period}. Researcher-supplied projections are "
@@ -652,15 +620,12 @@ def load_bundled_sample():
 
 
 @st.cache_data(show_spinner="Running population scenario...")
-def cached_uploaded_population_scenario(
-    df_wide, scenario, params, economy, use_repository_gdp_overrides=False
-):
+def cached_uploaded_population_scenario(df_wide, scenario, params, economy):
     return run_uploaded_population_scenario(
         df_wide,
         scenario,
         params,
         economy=economy,
-        use_repository_gdp_overrides=use_repository_gdp_overrides,
     )
 
 
@@ -1241,21 +1206,21 @@ with st.sidebar:
         if data_input_error is not None:
             df = pd.DataFrame(columns=["economy_code"])
 
-    use_repository_gdp_overrides = (
+    is_bundled = (
         data_input_error is None
         and st.session_state.get("data_source") == "bundled"
     )
 
     if data_input_error is not None:
         st.caption("**Data loaded:** No valid model dataset")
-    elif use_repository_gdp_overrides:
+    elif is_bundled:
         st.caption("**Data loaded:** Bundled sample")
         st.caption("**Population:** Prepared default historical and projection series")
         st.caption(
             "**GDP data and projections:**\n"
-            f"- 20 APEC economies: World Bank WDI data through {LAST_WDI_YEAR}; "
+            f"- Non-CT economies: prepared GDP through {LAST_WDI_YEAR}; "
             f"model-generated projections generally begin in {LAST_WDI_YEAR + 1}.\n"
-            f"- Chinese Taipei: IMF WEO data through {LAST_IMF_YEAR}; "
+            f"- Chinese Taipei: prepared GDP through {LAST_IMF_YEAR}; "
             f"model-generated projections generally begin in {LAST_IMF_YEAR + 1}.\n"
             "Additional researcher-provided GDP projections may extend the period "
             "before model-generated projections begin."
@@ -1288,9 +1253,7 @@ if (
     results, inputs, errors = pd.DataFrame(), {}, []
 else:
     try:
-        results, inputs, errors = cached_run(
-            df, params, use_repository_gdp_overrides=use_repository_gdp_overrides
-        )
+        results, inputs, errors = cached_run(df, params)
     except ValueError as exc:
         data_input_error = f"Model calculation could not continue: {exc}"
         results, inputs, errors = pd.DataFrame(), {}, []
@@ -2102,7 +2065,6 @@ with active_tab:
                     cached_population_gdp_scenarios(
                         df_wide,
                         params,
-                        use_repository_gdp_overrides=use_repository_gdp_overrides,
                     )
                 )
                 if population_gdp_scenarios.empty:
@@ -2135,7 +2097,6 @@ with active_tab:
                 override_end_years = _gdp_projection_override_end_years(
                     df_wide,
                     gdp_economy_codes,
-                    use_repository_gdp_overrides,
                 )
                 population_gdp_view = population_gdp_scenarios[
                     population_gdp_scenarios["year"].between(
@@ -2251,7 +2212,7 @@ with active_tab:
                 )
                 st.caption(
                     _gdp_sensitivity_bottom_caption(
-                        is_bundled=use_repository_gdp_overrides,
+                        is_bundled=is_bundled,
                         population_view=population_view,
                         economy_code=selected_gdp_code,
                         economy_codes=caption_economy_codes,
@@ -2291,7 +2252,6 @@ with active_tab:
                 on_change=load_uploaded_deep_dive_parameters,
             )
             jump_off = jump_off_year_for_economy(sel_code)
-            source_name = "IMF" if sel_code == "18_CT" else "WDI"
 
             deep_dive_options = [DEFAULT_SCENARIO, "Medium", "Low", "High"]
             if sel_code in custom_population_status(df_wide)[0]:
@@ -2313,7 +2273,7 @@ with active_tab:
                 help="Display the rebased 9th Outlook GDP comparison line.",
             )
 
-            st.markdown(f"**Historical Anchor:** {jump_off} ({source_name})")
+            st.markdown(f"**Historical Anchor:** {jump_off}")
             st.markdown(f"**Projection Period:** {jump_off + 1}–{FINAL_YEAR}")
 
             econ_params = params.get(sel_code, {}).copy()
@@ -2484,7 +2444,6 @@ with active_tab:
                 deep_dive_scenario,
                 deep_dive_params,
                 sel_code,
-                use_repository_gdp_overrides=use_repository_gdp_overrides,
             )
             economy_error = next(
                 (
@@ -2579,11 +2538,10 @@ with active_tab:
                 override_end_years = _gdp_projection_override_end_years(
                     df_wide,
                     [sel_code],
-                    use_repository_gdp_overrides,
                 )
                 st.caption(
                     _deep_dive_gdp_caption(
-                        use_repository_gdp_overrides,
+                        is_bundled,
                         sel_code,
                         override_end_years,
                     )
@@ -2894,7 +2852,7 @@ Here, $s(t)$ is the gross national savings rate and $\delta(t)$ is the depreciat
 The bundled sample uses the following main data sources. User-uploaded datasets
 use the values supplied in the CSV; the app does not identify their underlying sources.
 
-- **GDP:** Historical GDP data are sourced from the World Bank's World Development Indicators (WDI) for 20 APEC member economies and the IMF World Economic Outlook (WEO) for Chinese Taipei. Where available, researcher-provided GDP projections are incorporated before the model generates its own projections.
+- **GDP:** Historical and near-term GDP sources are selected when the bundled sample is prepared. Where available, additional supplied GDP projections are incorporated before the model generates its own projections.
 - **Population:** Historical population comes from EGEDA or researcher-provided data. Projections use UN DESA Medium, Low or High scenarios, or researcher-provided custom projections.
 - **Capital and depreciation:** Historical capital stock is derived using GDP and the historical output-to-capital ratio from Penn World Table (PWT 11.0). Capital stock and depreciation are subsequently updated in the model.
 - **Gross national savings:** Historical savings rates provide the starting values for projections. Projected savings rates gradually adjust towards economy-specific target ranges and are used to determine investment in the capital accumulation process.

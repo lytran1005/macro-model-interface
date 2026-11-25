@@ -2,8 +2,8 @@
 
 The prepared sample combines configured default population and common history
 with UN DESA sensitivity projections. Refresh preserves the existing optional
-custom scenario column. A synthetic fallback is used by make_sample_data()
-when required pipeline CSVs are unavailable.
+custom scenario column. make_sample_data() also supports explicit standalone
+synthetic data for offline/demo use.
 """
 
 from pathlib import Path
@@ -25,24 +25,35 @@ from core import (
     load_default_population,
 )
 from population import load_population_sensitivity_paths
+from gdp_sources import load_default_gdp
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 APP_DIR = PROJECT_ROOT
 CONFIG_DIR = PROJECT_ROOT / "config"
 RESULTS_DATA_DIR = PROJECT_ROOT / "results" / "data"
+GDP_PROVENANCE_FILE = PROJECT_ROOT / "results" / "gdp_source_provenance.csv"
+GDP_TRANSITIONS_FILE = PROJECT_ROOT / "results" / "gdp_source_transitions.csv"
 SAMPLE_WIDE_INPUT_FILE = "sample_wide_input.csv"
 
 
-def _pipeline_sample_data():
+def _pipeline_sample_data(include_gdp_reports=False):
     """Build the sample wide CSV directly from the current pipeline outputs.
 
-    Return None when required pipeline CSVs are unavailable. Configured
-    population source errors are raised, and existing optional custom scenario
-    values are preserved by economy and year.
+    Return None when non-GDP pipeline CSVs are unavailable. Selected GDP and
+    Chinese Taipei savings source errors are raised before any files are written.
+    Existing optional custom scenario values are preserved by economy and year.
     """
+    gdp, transitions = load_default_gdp(data_dir=RESULTS_DATA_DIR)
+    if (gdp["year"] > FINAL_YEAR).any():
+        outside = gdp.loc[gdp["year"] > FINAL_YEAR, ["economy_code", "year"]]
+        raise ValueError(f"Selected GDP years exceed the sample horizon {FINAL_YEAR}: {outside.to_dict('records')}.")
+
+    imf_savings_path = RESULTS_DATA_DIR / "IMF_to2031.csv"
+    if not imf_savings_path.is_file():
+        raise FileNotFoundError(
+            f"Chinese Taipei historical savings source not found: {imf_savings_path}"
+        )
     required_files = [
-        RESULTS_DATA_DIR / "WDI_to2025.csv",
-        RESULTS_DATA_DIR / "IMF_to2031.csv",
         RESULTS_DATA_DIR / "PWT_cap_labour_to2023.csv",
         *[
             RESULTS_DATA_DIR / filename
@@ -59,28 +70,12 @@ def _pipeline_sample_data():
         ["economy_code", "year"]
     )
 
-    gdp_frames = []
-    for name in ["IMF_to2031.csv", "WDI_to2025.csv"]:
-        path = RESULTS_DATA_DIR / name
-        if not path.exists():
-            continue
-        frame = pd.read_csv(path)
-        frame = frame[frame["variable"] == "Real GDP PPP 2021 USD"]
-        # IMF_to2031.csv still carries legacy rows for all economies; only 18_CT
-        # is authoritative there post-migration, all others use WDI (core.postprocess).
-        if name == "IMF_to2031.csv":
-            frame = frame[frame["economy_code"] == "18_CT"]
-        else:
-            frame = frame[frame["economy_code"] != "18_CT"]
-        gdp_frames.append(frame)
-    gdp = pd.concat(gdp_frames, ignore_index=True) if gdp_frames else pd.DataFrame(columns=["economy_code", "economy", "year", "variable", "value"])
-
     pwt = pd.read_csv(RESULTS_DATA_DIR / "PWT_cap_labour_to2023.csv")
     pwt = pwt[pwt["variable"].isin(["output_to_kstock", "delta"])][["economy_code", "economy", "year", "variable", "value"]].copy()
     pwt["year"] = pd.to_numeric(pwt["year"], errors="coerce")
 
     # This file has legacy savings rows for other economies; only CT is approved.
-    imf_history = pd.read_csv(RESULTS_DATA_DIR / "IMF_to2031.csv")
+    imf_history = pd.read_csv(imf_savings_path)
     imf_history = imf_history[
         (imf_history["economy_code"] == "18_CT")
         & (imf_history["variable"] == "Gross national savings")
@@ -227,18 +222,26 @@ def _pipeline_sample_data():
     for column in all_cols:
         if column not in sample.columns:
             sample[column] = np.nan
-    return sample[all_cols].copy()
+    sample = sample[all_cols].copy()
+    if include_gdp_reports:
+        provenance = gdp.groupby(
+            ["economy_code", "economy", "period", "source"], sort=False, as_index=False
+        ).agg(start_year=("year", "min"), end_year=("year", "max"), observations=("year", "size"))
+        return sample, provenance, transitions
+    return sample
 
 
-def make_sample_data(seed=7, include_9th=True):
+def make_sample_data(seed=7, include_9th=True, synthetic=False):
     """Return the current pipeline-backed sample when available.
 
-    For offline/demo work where the prepared result files do not exist yet,
-    we keep the legacy synthetic generator as a fallback so the app still runs.
+    Set synthetic=True for standalone offline/demo data without configured sources.
+    Otherwise, missing selected GDP sources are errors, while unavailable
+    non-GDP pipeline CSVs retain the legacy synthetic fallback.
     """
-    pipeline_sample = _pipeline_sample_data()
-    if pipeline_sample is not None:
-        return pipeline_sample
+    if not synthetic:
+        pipeline_sample = _pipeline_sample_data()
+        if pipeline_sample is not None:
+            return pipeline_sample
 
     rng = np.random.default_rng(seed)
     frames = []
@@ -336,15 +339,18 @@ def refresh_streamlit_samples():
 
     Call this at the end of the main pipeline run so the sample files shipped
     with the app (used for demo/offline mode) stay in sync with the latest
-    data. Returns an empty list if required pipeline CSVs are unavailable;
-    configured population source errors are raised.
+    data. Returns an empty list if non-GDP pipeline CSVs are unavailable;
+    selected GDP and required savings source errors are raised.
     """
     written = []
 
-    wide_sample = _pipeline_sample_data()
-    if wide_sample is not None:
+    prepared = _pipeline_sample_data(include_gdp_reports=True)
+    if prepared is not None:
+        wide_sample, provenance, transitions = prepared
         path = APP_DIR / SAMPLE_WIDE_INPUT_FILE
         wide_sample.to_csv(path, index=False)
-        written.append(path.name)
+        provenance.to_csv(GDP_PROVENANCE_FILE, index=False)
+        transitions.to_csv(GDP_TRANSITIONS_FILE, index=False)
+        written.extend([path.name, GDP_PROVENANCE_FILE.name, GDP_TRANSITIONS_FILE.name])
 
     return written

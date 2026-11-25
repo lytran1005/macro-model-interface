@@ -104,9 +104,6 @@ ALPHA = 0.4
 # PNG / Brunei assumptions, mirroring prepare_imf.py and prepare_pwt.py.
 PNG_SAVINGS_RATE_PERCENT = 25
 GDP_VARIABLE = "Real GDP PPP 2021 USD"
-REPOSITORY_GDP_OVERRIDE_FILE = (
-    RESULTS_DIR / "data" / "custom_gdp_partial_projection_overrides.csv"
-)
 
 UNITS = {
     "real_GDP": "Millions (2021 USD PPP)",
@@ -605,9 +602,7 @@ def population_scenarios_from_wide(df_wide):
     )
 
 
-def run_uploaded_population_scenario(
-    df_wide, scenario, params, economy=None, use_repository_gdp_overrides=False
-):
+def run_uploaded_population_scenario(df_wide, scenario, params, economy=None):
     """Run the model using a scenario column from the loaded wide CSV."""
     custom_codes = None
     if scenario == CUSTOM_SCENARIO:
@@ -640,14 +635,11 @@ def run_uploaded_population_scenario(
         long_input,
         params,
         use_default_population=False,
-        use_repository_gdp_overrides=use_repository_gdp_overrides,
     )
     return results, errors
 
 
-def run_uploaded_population_gdp_scenarios(
-    df_wide, params, use_repository_gdp_overrides=False
-):
+def run_uploaded_population_gdp_scenarios(df_wide, params):
     """Run GDP projections for each available population path in the wide CSV."""
     frames = []
     errors = []
@@ -656,7 +648,6 @@ def run_uploaded_population_gdp_scenarios(
             df_wide,
             scenario,
             params,
-            use_repository_gdp_overrides=use_repository_gdp_overrides,
         )
         errors.extend(
             (scenario, economy_code, message)
@@ -890,52 +881,6 @@ def _validated_gdp_projection_rows(rows, economy_code, cutoff, source):
     return provided[columns].reset_index(drop=True)
 
 
-def load_repository_gdp_overrides(path=None):
-    """Load bundled-only researcher GDP projections from the repository CSV."""
-    if path is None:
-        path = REPOSITORY_GDP_OVERRIDE_FILE
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(f"Repository GDP override file not found: {path}")
-
-    data = pd.read_csv(path)
-    required = {"economy_code", "variable", "year", "value"}
-    missing = required - set(data.columns)
-    if missing:
-        raise ValueError(
-            "Repository GDP override file is missing required columns: "
-            + ", ".join(sorted(missing))
-        )
-
-    data = data[data["variable"] == GDP_VARIABLE].copy()
-    if data["value"].notna().any():
-        codes = set(data.loc[data["value"].notna(), "economy_code"].astype(str))
-        unknown = codes - set(load_economies()["economy_code"].astype(str))
-        if unknown:
-            raise ValueError(
-                "Repository GDP overrides contain unknown economy codes: "
-                + ", ".join(sorted(unknown))
-            )
-        if "18_CT" in codes:
-            raise ValueError(
-                "Repository GDP overrides must not include Chinese Taipei (18_CT)."
-            )
-
-    frames = []
-    for code in sorted(data["economy_code"].dropna().astype(str).unique()):
-        overrides = _validated_gdp_projection_rows(
-            data[data["economy_code"].astype(str) == code],
-            code,
-            jump_off_year_for_economy(code),
-            "Repository",
-        )
-        if not overrides.empty:
-            frames.append(overrides)
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=[
-        "economy_code", "year", "value"
-    ])
-
-
 def uploaded_gdp_projection_overrides(df, economy_code):
     """Extract optional future GDP supplied in an uploaded wide/long input."""
     rows = df[
@@ -1034,9 +979,7 @@ def derive_labour_efficiency(df, capital_df, codes, alpha_by_code):
     return pd.DataFrame(rows)
 
 
-def run_analysis(
-    df, params, use_default_population=False, use_repository_gdp_overrides=False
-):
+def run_analysis(df, params, use_default_population=False):
     """Derive capital and labour efficiency from the raw upload, run the model
     for every economy, and postprocess results.
 
@@ -1045,8 +988,7 @@ def run_analysis(
             model defaults.
     use_default_population: replace input population with configured source
             paths. By default the supplied population values are preserved.
-    use_repository_gdp_overrides: apply the repository override CSV to bundled
-            data. When false, future GDP supplied in the input is used instead.
+    Future GDP values supplied in the input are used as projection overrides.
 
     Returns (results_long, inputs, errors):
       results_long : combined long result table (real_GDP, population, ...)
@@ -1055,17 +997,13 @@ def run_analysis(
     """
     df = validate_long_model_input(df)
     source_codes = sorted(df["economy_code"].dropna().astype(str).unique())
-    repository_overrides = (
-        load_repository_gdp_overrides() if use_repository_gdp_overrides else None
-    )
     uploaded_overrides = {}
     projection_errors = {}
-    if not use_repository_gdp_overrides:
-        for code in source_codes:
-            try:
-                uploaded_overrides[code] = uploaded_gdp_projection_overrides(df, code)
-            except ValueError as exc:
-                projection_errors[code] = str(exc)
+    for code in source_codes:
+        try:
+            uploaded_overrides[code] = uploaded_gdp_projection_overrides(df, code)
+        except ValueError as exc:
+            projection_errors[code] = str(exc)
 
     df["year"] = pd.to_numeric(df["year"], errors="coerce")
     df = df[df["year"].notna()].copy()
@@ -1102,14 +1040,8 @@ def run_analysis(
             continue
         try:
             jump_off = jump_off_year_for_economy(code)
-            gdp_overrides = (
-                repository_overrides[
-                    repository_overrides["economy_code"] == code
-                ][["year", "value"]]
-                if use_repository_gdp_overrides
-                else uploaded_overrides.get(
-                    code, pd.DataFrame(columns=["year", "value"])
-                )
+            gdp_overrides = uploaded_overrides.get(
+                code, pd.DataFrame(columns=["year", "value"])
             )
             gdp_long, _ = aperc_gdp_model(
                 economy=code,
