@@ -31,7 +31,7 @@ economy_code,economy,period,source,start_year,end_year,observations
 14_PE,Peru,near_term,WDI,2025,2025,1
 15_PHL,Philippines,historical,WDI,1990,2024,35
 15_PHL,Philippines,near_term,WDI,2025,2025,1
-16_RUS,Russia,historical,WDI,1990,2024,35
+16_RUS,Russia,historical,EGEDA,1990,2024,35
 16_RUS,Russia,near_term,WDI,2025,2025,1
 17_SGP,Singapore,historical,WDI,1990,2024,35
 17_SGP,Singapore,near_term,WDI,2025,2025,1

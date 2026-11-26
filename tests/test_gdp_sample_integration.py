@@ -88,6 +88,7 @@ class GDPSampleIntegrationTests(unittest.TestCase):
         config["01_AUS"]["projection_override"] = "None"
         config["18_CT"]["historical_source"] = "Custom"
         config["18_CT"]["projection_override"] = "Custom"
+        config["16_RUS"]["historical_source"] = "WDI"
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             egeda_path = directory / "egeda.xlsx"

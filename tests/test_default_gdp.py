@@ -24,7 +24,9 @@ class GDPConfigurationTests(unittest.TestCase):
         for code, row in config.items():
             ct = code == "18_CT"
             self.assertEqual(row, {
-                "historical_source": "IMF" if ct else "WDI",
+                "historical_source": (
+                    "IMF" if ct else "EGEDA" if code == "16_RUS" else "WDI"
+                ),
                 "historical_end_year": 2024,
                 "near_term_source": "IMF" if ct else "WDI",
                 "near_term_end_year": 2031 if ct else 2025,

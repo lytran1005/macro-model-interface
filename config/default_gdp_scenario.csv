@@ -14,7 +14,7 @@ economy_code,historical_source,historical_end_year,near_term_source,near_term_en
 13_PNG,WDI,2024,WDI,2025,None
 14_PE,WDI,2024,WDI,2025,None
 15_PHL,WDI,2024,WDI,2025,None
-16_RUS,WDI,2024,WDI,2025,None
+16_RUS,EGEDA,2024,WDI,2025,None
 17_SGP,WDI,2024,WDI,2025,None
 18_CT,IMF,2024,IMF,2031,None
 19_THA,WDI,2024,WDI,2025,None
