@@ -32,8 +32,7 @@ class PopulationSelectionTests(unittest.TestCase):
             {"economy": "02BD", "flows": "50 Population (millions)",
              **{year: 1 for year in years}},
         ])
-        with pd.ExcelWriter(self.data_dir / population.EGEDA_FILE) as writer:
-            egeda.to_excel(writer, sheet_name="in", index=False)
+        egeda.to_csv(self.data_dir / population.EGEDA_FILE, index=False)
         for choice, filename in population.PROJECTION_FILES.items():
             value = {"LOW": 20, "MED": 30, "HIGH": 40}[choice]
             pd.DataFrame([
@@ -47,7 +46,7 @@ class PopulationSelectionTests(unittest.TestCase):
              "variable": "population_1jan", "value": 50 + year - 1990}
             for code in self.economies["economy_code"]
             for year in range(1990, 2061)
-        ]).to_excel(self.data_dir / population.CUSTOM_FILE, index=False)
+        ]).to_csv(self.data_dir / population.CUSTOM_FILE, index=False)
         self.selections = {
             "01_AUS": {"Historical to 2024": "EGEDA", "Projection": "HIGH"},
             "02_BD": {"Historical to 2024": "Custom", "Projection": "LOW"},
@@ -95,12 +94,24 @@ class PopulationSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate population years"):
             self.load()
 
+    def test_egeda_csv_rejects_missing_and_duplicate_values(self):
+        path = self.data_dir / population.EGEDA_FILE
+        original = pd.read_csv(path)
+        data = original.copy()
+        data.loc[data.economy.eq("01AUS"), "2000"] = None
+        data.to_csv(path, index=False)
+        with self.assertRaisesRegex(ValueError, "01_AUS.*2000"):
+            self.load()
+        pd.concat([original, original[original.economy.eq("01AUS")]]).to_csv(path, index=False)
+        with self.assertRaisesRegex(ValueError, "duplicate population years"):
+            self.load()
+
     def test_incomplete_custom_and_missing_selected_file_fail(self):
         self.selections["01_AUS"]["Historical to 2024"] = "Custom"
         path = self.data_dir / population.CUSTOM_FILE
-        data = pd.read_excel(path)
+        data = pd.read_csv(path)
         data.loc[(data["economy_code"] == "01_AUS") & (data["year"] == 1995), "value"] = None
-        data.to_excel(path, index=False)
+        data.to_csv(path, index=False)
         with self.assertRaisesRegex(ValueError, "01_AUS.*1995"):
             self.load()
         self.selections["01_AUS"]["Historical to 2024"] = "EGEDA"

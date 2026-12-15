@@ -54,3 +54,5 @@ Thumbs.db
 
 results/labour_efficiency/*
 results/GDP_estimates/*
+results/gdp_source_provenance.csv
+results/gdp_source_transitions.csv

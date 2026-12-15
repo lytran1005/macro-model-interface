@@ -90,11 +90,12 @@ values must be finite and in `[0, 1)`.
 ### Historical capital stock and depreciation
 
 The app does not use a PWT capital-stock series directly. Historical capital
-stock is derived as `K = GDP / output_to_kstock`, using the PWT output-to-capital
-ratio. The latest available PWT output-to-capital ratio is carried forward
-beyond 2023 through the historical GDP source cutoff: 2025 for non-Chinese
-Taipei economies and 2031 for Chinese Taipei. These cutoffs do not extend to
-cover later GDP overrides.
+stock is derived as `K = GDP / output_to_kstock`, using GDP in millions of
+2021 USD PPP and the PWT output-to-capital ratio, so the resulting capital
+stock is also in millions of 2021 USD PPP. The latest available PWT
+output-to-capital ratio is carried forward beyond 2023 through the historical
+GDP source cutoff: 2025 for non-Chinese Taipei economies and 2031 for Chinese
+Taipei. These cutoffs do not extend to cover later GDP overrides.
 
 The 2023 PWT depreciation value is carried forward through the same historical
 GDP source cutoff. Capital and depreciation then evolve during model years,

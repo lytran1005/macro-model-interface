@@ -13,8 +13,8 @@ from model import FINAL_YEAR, HISTORY_START_YEAR
 from paths import RESULTS_DATA_DIR
 
 HISTORICAL_END_YEAR = 2024
-EGEDA_FILE = "00APEC_preliminary_2026_1022_ind.xlsx"
-CUSTOM_FILE = "custom_population_manually_consolidated.xlsx"
+EGEDA_FILE = "00APEC_2026_preliminary_1211_ind.csv"
+CUSTOM_FILE = "custom_population_manually_consolidated.csv"
 PROJECTION_FILES = {
     "MED": "undesa_pop_to2100_med.csv",
     "LOW": "undesa_pop_to2100_low.csv",
@@ -23,7 +23,7 @@ PROJECTION_FILES = {
 
 
 def _read_egeda(path, economies):
-    data = pd.read_excel(path, sheet_name="in")
+    data = pd.read_csv(path, low_memory=False)
     required = {"economy", "flows"}
     if not required.issubset(data.columns):
         raise ValueError(f"{path} is missing columns: {sorted(required - set(data.columns))}")
@@ -42,6 +42,7 @@ def _read_egeda(path, economies):
         id_vars=["economy_code"], value_vars=year_columns,
         var_name="year", value_name="value",
     )
+    data["year"] = pd.to_numeric(data["year"], errors="coerce")
     data["value"] = pd.to_numeric(data["value"], errors="coerce") * 1000
     return data
 

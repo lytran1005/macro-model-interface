@@ -1,8 +1,7 @@
 # APERC Solow-Swan GDP Model — standalone interface
 
 This project is a self-contained Streamlit front end for the APERC 10th Outlook
-macro model. It copies the UI and the required model helpers into a standalone
-root so it can run without depending on the original repository layout.
+macro model. It runs independently of the original repository layout.
 
 The app loads model-parameter defaults from the local `config` directory. The
 bundled sample's population paths are prepared using the source selections in
@@ -16,8 +15,8 @@ loaded wide CSV; uploaded population values are not replaced.
 
 - `app.py` — Streamlit UI
 - `core.py` — model execution and data loading
-- `generate_samples.py` — refreshes the bundled sample CSV from prepared pipeline outputs
-- `macro_model/` — copied model helper modules
+- `generate_samples.py` — refreshes the bundled sample CSV from source data
+- `macro_model/` — model helper modules
 - `config/` — economy metadata, model parameters and default population selections
 - `results/data/` — source data for preparing the bundled sample and model inputs
 - `.streamlit/config.toml` — light theme configuration
@@ -37,10 +36,25 @@ streamlit run app.py
 Dependencies are listed in `envs/environment.yml` (local conda setup) and
 `requirements.txt` (pip, used by Streamlit Cloud deployment). Keep them in sync.
 
+The fresh pip environment validated on 2026-12-15 used Python 3.12.15,
+Streamlit 1.68.0, pandas 3.1.2, NumPy 2.5.5, Altair 6.4.0, and openpyxl 3.1.5.
+Dependency versions are unpinned, so later installs may resolve differently.
+This validation did not independently test recreating the Conda environment.
+The post-housekeeping regression suite also passed in the existing Conda
+environment with Python 3.12.15, Streamlit 1.65.0,
+pandas 3.0.6, NumPy 2.5.3, Altair 6.3.0, and openpyxl 3.1.5; the Conda
+environment was not recreated for that run.
+
 > **Deployment note:** deploy with pip, not conda. Keep `requirements.txt` in the
 > repo root and do not put an `environment.yml` there. A root-level
 > `environment.yml` made Streamlit Cloud builds much slower (conda solve), so the
 > conda file lives in `envs/` where the deployment ignores it.
+
+Run the test suite from the project root with:
+
+```powershell
+python -m unittest discover -s tests -v
+```
 
 Update an existing environment with
 `conda env update -n macro10-interface-env -f envs/environment.yml --prune`.
@@ -63,18 +77,19 @@ After changing `config/default_population_scenario.csv`,
 python -c "import generate_samples; print(generate_samples.refresh_streamlit_samples())"
 ```
 
-The refresh function rebuilds `sample_wide_input.csv` from the prepared outputs
-and reports the files written. It returns an empty list when its required
-non-GDP pipeline CSVs are unavailable; missing selected GDP sources or the
-Chinese Taipei historical savings source raise an error. Selected population
-sources that are missing or invalid also raise an error. In the full data pipeline, refresh after upstream
-scripts have finished writing `results/`. Those scripts are not part of this
-standalone interface. To use the current sample without changing its defaults,
-skip the refresh. Reload the sample in the app or restart the app after a
-refresh; editing configuration alone does not update an already loaded sample.
-`macro_model/prepare_model_inputs.py` is an independent pipeline helper; the
-bundled sample generator does not call it. The app derives its model inputs
-from the loaded wide CSV.
+The refresh function rebuilds `sample_wide_input.csv` from the prepared source
+files and reports the files written. It returns an empty list when its required
+non-GDP CSVs are unavailable; missing selected GDP sources or the Chinese Taipei
+historical savings source raise an error. Selected population sources that are
+missing or invalid also raise an error. This standalone project does not run
+upstream data-preparation scripts. To use the current sample without changing
+its defaults, skip the refresh. Reload the sample in the app or restart the app
+after a refresh; editing configuration alone does not update an already loaded
+sample.
+The refresh also writes optional GDP source provenance and transition reports
+under `results/`. They are generated audit outputs, not runtime inputs, and are
+intentionally excluded from version control; the refresh command recreates them.
+The app derives its model inputs from the loaded wide CSV.
 
 ---
 
@@ -83,8 +98,8 @@ from the loaded wide CSV.
 The project is intentionally packaged with the files needed for a local run:
 
 - `config/` with economy codes, GDP model parameters and default population source selections
-- `results/` copied from the main project as source data for regenerating the sample
-- `macro_model/` copied from the main project to preserve the same calculation logic
+- `results/data/` with source data for regenerating the bundled sample
+- `macro_model/` with the model implementation used by the app
 - the bundled `sample_wide_input.csv` for offline/demo use when the prepared outputs are unavailable
 
 ### Population data
@@ -98,6 +113,26 @@ for the Selected population path (internally identified as Default) and the
 Low/Medium/High columns for comparisons and sensitivity.
 Uploads keep their own population values. The separate optional Custom scenario
 uses `population_1jan_custom` when a complete valid path is available.
+`population_1jan` is a compatibility/schema name for the selected annual
+population input; it does not assert that historical values are dated 1 January
+or that the historical and projection segments are harmonised.
+
+The bundled population series joins historical EGEDA values through 2024 to
+the configured 2025+ projection values as supplied; it is **not described as
+fully harmonised**. The EGEDA file does not identify the historical reference
+date, while UN DESA WPP 2024 uses 1 January dates. Published APEC population
+documentation describes a midyear indicator, but this repository cannot verify
+that it is the exact series in the EGEDA file; the Custom population file also
+does not identify its reference date. In particular, interpret annual
+population and GDP-per-capita growth across 2024–2025 cautiously for Canada,
+Singapore and Chinese Taipei: some of the apparent change may be a source
+boundary rather than demographic change. The historical source comparison
+found that the major drops predated the December historical data update.
+Its controlled runs changed historical values only and held future population
+paths constant, so their small GDP sensitivity does not measure the effect of
+the splice or the revised Custom projection paths. See the
+[population source guide](./config/default_population_scenario.md) for the
+observed transitions and interpretation.
 
 ### Uploaded model input
 
@@ -184,7 +219,7 @@ uploaded values if the current file is valid, or configured defaults if no
 file is uploaded or the file is invalid. Invalid uploads do not automatically
 replace existing Deep Dive adjustments.
 
-### Savings data and validation report
+### Savings data
 
 The bundled sample uses World Bank WDI gross national savings only for the 20
 economies other than Chinese Taipei, through the 2025 jump-off year. Chinese
@@ -195,9 +230,5 @@ and full source policy are documented in the
 values are consumed as provided; the documented conditional PNG jump-off
 fallback applies only when that anchor is missing.
 
-`results/validation_report.csv` belongs to the legacy external 1990-2100
-pipeline. It does not validate this standalone app, whose horizon is 1990-2060.
-
 This folder is intended to be portable and runnable from its own directory. The
-main repo still remains the source of truth for the full pipeline; this project
-contains the app and the minimum supporting files required to run the UI in isolation.
+project contains its own app, configuration, source data, and bundled sample.

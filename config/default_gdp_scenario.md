@@ -32,9 +32,12 @@ is selected, every year from 1990 through the configured historical end year
 must be supplied. Selected projections must start immediately after the fixed
 anchor and continue without gaps through the last supplied year.
 
-WDI, IMF and custom GDP are in millions of constant 2021 USD PPP; the EGEDA
-GDP flow is converted from billions to millions. No source linking, rebasing,
-interpolation or other adjustment is applied.
+The default historical source is EGEDA through 2024 for all economies, using
+`results/data/00APEC_2026_preliminary_1211_ind.csv` and the flow
+`62 GDP, PPP (constant 2021 USD), billion`. WDI, IMF and custom GDP are in
+millions of constant 2021 USD PPP; the EGEDA GDP flow is converted from
+billions to millions. No source linking, rebasing, interpolation or other
+adjustment is applied.
 
 `gdp_sources.load_default_gdp()` returns two dataframes: annual GDP with
 economy, year, value, source and period provenance; and transitions at each
@@ -47,7 +50,11 @@ Refreshing the bundled sample with
 `generate_samples.refresh_streamlit_samples()` uses these selections and writes
 `results/gdp_source_provenance.csv` (one row per selected period, with year
 range and observation count) and `results/gdp_source_transitions.csv` (one
-row per boundary). GDP beyond the sample's 2060 horizon is rejected.
+row per boundary). These are optional generated audit outputs, not runtime
+inputs or unique archival records; the selected source files and configuration
+are sufficient to recreate them. They are intentionally ignored by Git and
+the refresh command writes them again when needed. GDP beyond the sample's
+2060 horizon is rejected.
 
 From the project directory, refresh with:
 

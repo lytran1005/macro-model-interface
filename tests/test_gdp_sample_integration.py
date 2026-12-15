@@ -48,7 +48,12 @@ class GDPSampleIntegrationTests(unittest.TestCase):
         baseline = baseline.set_index(["economy_code", "year"])
         hist = selected.loc[selected.period != "projection_override"].set_index(["economy_code", "year"])
         self.assertEqual(len(hist), 762)
-        np.testing.assert_array_equal(sample.loc[hist.index, core.GDP_VARIABLE], baseline.loc[hist.index, core.GDP_VARIABLE])
+        np.testing.assert_allclose(
+            sample.loc[hist.index, core.GDP_VARIABLE],
+            baseline.loc[hist.index, core.GDP_VARIABLE],
+            rtol=1e-12,
+            atol=1e-12,
+        )
         overrides = selected.loc[selected.period.eq("projection_override")].set_index(["economy_code", "year"])
         self.assertEqual(len(overrides), 11)
         np.testing.assert_allclose(sample.loc[overrides.index, core.GDP_VARIABLE], overrides["value"], rtol=1e-12)
@@ -84,20 +89,20 @@ class GDPSampleIntegrationTests(unittest.TestCase):
 
     def test_alternative_sources_flow_through_sample_and_reports(self):
         config = gdp_sources.load_default_gdp_scenarios()
+        for row in config.values():
+            row["historical_source"] = "WDI"
         config["01_AUS"]["historical_source"] = "EGEDA"
         config["01_AUS"]["projection_override"] = "None"
         config["18_CT"]["historical_source"] = "Custom"
         config["18_CT"]["projection_override"] = "Custom"
-        config["16_RUS"]["historical_source"] = "WDI"
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            egeda_path = directory / "egeda.xlsx"
+            egeda_path = directory / "egeda.csv"
             egeda = pd.DataFrame([{
                 "economy": "01AUS", "flows": gdp_sources.EGEDA_FLOW,
                 **{year: 10 + year - 1990 for year in range(1990, 2025)},
             }])
-            with pd.ExcelWriter(egeda_path) as writer:
-                egeda.to_excel(writer, sheet_name="in", index=False)
+            egeda.to_csv(egeda_path, index=False)
             custom_path = directory / "custom.csv"
             custom = pd.read_csv(
                 ROOT / "results" / "data" / gdp_sources.SOURCE_FILES["Custom"]

@@ -1,3 +1,7 @@
 [theme]
 base = "light"
 primaryColor = "#000099"
+textColor = "#31333F"
+
+[theme.sidebar]
+textColor = "#31333F"

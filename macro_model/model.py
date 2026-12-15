@@ -138,15 +138,15 @@ def aperc_gdp_model(economy,
     economy : str
         Economy code, e.g. '01_AUS'.
     input_data : pd.DataFrame
-        Wide input table from prepare_model_inputs.build_gdp_input_table
+        Wide input table built by core.build_input_table
         (columns: economy_code, economy, year, labour, efficiency, capital,
         real_output).
     labour_data : pd.DataFrame
-        Labour efficiency history (labour_efficiency_estimate.csv).
+        Historical labour-efficiency series derived from the loaded model inputs.
     cap_growth_data : pd.DataFrame
         Capital stock growth history (columns economy_code, year, percent).
     delta_data : pd.DataFrame
-        Depreciation snapshot at 2023 (PWT_delta_2023.csv).
+        Per-economy depreciation-rate snapshot derived from historical inputs.
     sav_data : pd.DataFrame
         Economy-specific savings anchor: WDI 2025 for non-CT, IMF 2031 for CT.
     save_invest_hist : pd.DataFrame

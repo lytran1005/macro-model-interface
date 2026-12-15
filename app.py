@@ -105,6 +105,7 @@ from core import (
     custom_population_status,
     population_scenarios_from_wide,
     load_default_population_scenarios,
+    load_default_gdp_scenarios,
     run_uploaded_population_gdp_scenarios,
     run_uploaded_population_scenario,
     uploaded_gdp_projection_overrides,
@@ -221,6 +222,12 @@ def _population_paths_caption(
     economy_codes,
     custom_codes,
 ):
+    """Generate dynamic caption for population scenarios tab.
+
+    For bundled data, displays actual historical and projection sources from configuration.
+    For uploaded data, notes that underlying sources are not identified.
+    For Custom scenarios, adds clarification about separate availability and distinction.
+    """
     custom_total_available = bool(economy_codes) and set(custom_codes) == set(
         economy_codes
     )
@@ -233,60 +240,61 @@ def _population_paths_caption(
                 item["Historical to 2024"] == "EGEDA"
                 for item in loaded_selections
             ):
-                historical_sources.append("EGEDA historical population")
+                historical_sources.append("EGEDA")
             if any(
                 item["Historical to 2024"] == "Custom"
                 for item in loaded_selections
             ):
-                historical_sources.append(
-                    "researcher-provided custom historical population"
-                )
+                historical_sources.append("researcher-provided Custom")
 
+            # Build projection source description
+            # UN DESA variants that are used
             projection_names = []
             for choice, name in [
+                ("HIGH", "High"),
                 ("MED", "Medium"),
                 ("LOW", "Low"),
-                ("HIGH", "High"),
             ]:
                 if any(item["Projection"] == choice for item in loaded_selections):
                     projection_names.append(name)
+
             projection_sources = []
             if projection_names:
-                projection_sources.append(
-                    "UN DESA " + _join_population_sources(projection_names) + " projections"
-                )
+                # Format UN DESA variants with "or" to show they're alternatives
+                projection_names_str = " or ".join(projection_names) if len(projection_names) > 1 else projection_names[0]
+                projection_sources.append(f"UN DESA {projection_names_str}")
             if any(
                 item["Projection"] == "Custom" for item in loaded_selections
             ):
-                projection_sources.append(
-                    "researcher-provided custom projections"
-                )
+                projection_sources.append("researcher-provided Custom")
+
             caption = (
-                "Selected combines the selected historical sources ("
+                "Selected combines historical population data ("
                 + _join_population_sources(historical_sources)
                 + ") through 2024 with the selected projections ("
-                + _join_population_sources(projection_sources)
-                + ") from 2025 onward. Low, Medium and High share the same historical data "
-                "and use their corresponding UN DESA projections from 2025 onward."
+                + (", or ".join(projection_sources) if len(projection_sources) > 1 else projection_sources[0] if projection_sources else "")
+                + ") from 2025 onward."
             )
+            # Add explanation about High/Medium/Low if UN DESA variants are selected
+            if projection_names:
+                caption += " Low, Medium and High share the same historical data and use their respective UN DESA projections."
         else:
             selections = load_default_population_scenarios()[economy_code]
             historical_source = (
-                "EGEDA historical population"
+                "EGEDA"
                 if selections["Historical to 2024"] == "EGEDA"
-                else "researcher-provided custom historical population"
+                else "researcher-provided Custom"
             )
             projection_choice = selections["Projection"]
             projection_source = {
-                "MED": "UN DESA Medium projections",
-                "LOW": "UN DESA Low projections",
-                "HIGH": "UN DESA High projections",
-                "Custom": "researcher-provided custom projections",
+                "MED": "UN DESA Medium",
+                "LOW": "UN DESA Low",
+                "HIGH": "UN DESA High",
+                "Custom": "researcher-provided Custom",
             }[projection_choice]
             caption = (
-                f"Selected combines {historical_source} through 2024 with {projection_source} "
-                "from 2025 onward. Low, Medium and High share the same historical population "
-                "data and use their corresponding UN DESA projections from 2025 onward."
+                f"Selected combines historical population data ({historical_source}) through 2024 with "
+                f"{projection_source} projections from 2025 onward."
             )
     else:
         if population_view == "Total":
@@ -325,6 +333,48 @@ def _join_population_sources(sources):
     if len(sources) == 1:
         return sources[0]
     return ", ".join(sources[:-1]) + " and " + sources[-1]
+
+
+def _get_historical_gdp_sources(economy_codes):
+    """Return set of unique historical GDP sources for given economies."""
+    if not economy_codes:
+        return set()
+    gdp_config = load_default_gdp_scenarios()
+    sources = set()
+    for code in economy_codes:
+        if code in gdp_config:
+            sources.add(gdp_config[code]["historical_source"])
+    # Remove "Custom" from display since it's researcher-provided, not a standard source
+    sources.discard("Custom")
+    return sources
+
+
+def _get_near_term_gdp_source(economy_codes):
+    """Return near-term GDP source if applicable (IMF for CT).
+
+    Returns the source name if any CT economy uses near-term projections, else None.
+    """
+    if "18_CT" not in economy_codes:
+        return None
+    gdp_config = load_default_gdp_scenarios()
+    ct_config = gdp_config.get("18_CT", {})
+    near_term_source = ct_config.get("near_term_source")
+    near_term_end_year = ct_config.get("near_term_end_year")
+    if near_term_source and near_term_end_year:
+        return near_term_source
+    return None
+
+
+def _has_researcher_projections(economy_codes):
+    """Check if any economy has researcher-provided GDP projections."""
+    if not economy_codes:
+        return False
+    gdp_config = load_default_gdp_scenarios()
+    for code in economy_codes:
+        if code in gdp_config:
+            if gdp_config[code]["projection_override"] != "None":
+                return True
+    return False
 
 
 st.set_page_config(
@@ -519,98 +569,158 @@ def _gdp_sensitivity_bottom_caption(
     economy_codes,
     override_end_years,
 ):
-    unit = "Real GDP (Millions 2021 USD PPP)."
-    if population_view == "Total":
-        standard_starts = []
-        if any(code != "18_CT" for code in economy_codes):
-            standard_starts.append(f"{LAST_WDI_YEAR + 1} for non-CT economies")
-        if "18_CT" in economy_codes:
-            standard_starts.append(f"{LAST_IMF_YEAR + 1} for CT")
+    """Generate dynamic caption for GDP sensitivity tab.
 
+    For bundled data, identifies historical GDP sources used (WDI, EGEDA, IMF).
+    For CT, notes near-term IMF projections through 2031.
+    Distinguishes between non-CT model start years and CT start years.
+    For uploaded data, describes use of uploaded values without source attribution.
+    """
+    unit = "Real GDP (Millions 2021 USD PPP)."
+
+    # Use aggregate caption if multiple economies are shown; single-economy if only one
+    is_aggregate = len(economy_codes) > 1
+
+    if is_aggregate:
         if is_bundled:
-            return (
-                unit
-                + " The prepared sample supplies historical and near-term GDP. "
-                "Additional supplied projections are retained where available; "
-                "the model generates the remaining projections after each economy's "
-                "final supplied year. Without additional supplied projections, model "
-                "generation starts in "
+            # Dynamically identify historical GDP sources
+            historical_sources = _get_historical_gdp_sources(economy_codes)
+            source_desc = _join_population_sources(sorted(historical_sources)) if historical_sources else "prepared data"
+
+            # Check for near-term projections (IMF for CT)
+            near_term_source = _get_near_term_gdp_source(economy_codes)
+            has_near_term = near_term_source == "IMF" and "18_CT" in economy_codes
+
+            caption = (
+                f"{unit} Historical GDP data ({source_desc})"
+            )
+            if has_near_term:
+                caption += f" are supplemented by near-term projections (IMF) for CT through 2031"
+            caption += ". Additional researcher-provided projections are retained where available. "
+
+            # Model projection start years
+            standard_starts = []
+            if any(code != "18_CT" for code in economy_codes):
+                standard_starts.append(f"{LAST_WDI_YEAR + 1} for non-CT economies")
+            if "18_CT" in economy_codes:
+                standard_starts.append(f"{LAST_IMF_YEAR + 1} for CT")
+
+            caption += (
+                "Model-generated projections begin in "
                 + " and ".join(standard_starts)
-                + "."
+                + ", or later if additional projections are supplied."
+            )
+            return caption
+        else:
+            # Uploaded data
+            standard_starts = []
+            if any(code != "18_CT" for code in economy_codes):
+                standard_starts.append(f"{LAST_WDI_YEAR + 1} for non-CT economies")
+            if "18_CT" in economy_codes:
+                standard_starts.append(f"{LAST_IMF_YEAR + 1} for CT")
+
+            return (
+                f"{unit} GDP inputs are based on the uploaded dataset. Additional "
+                "researcher-provided projections are retained where available. "
+                "Model-generated projections begin in "
+                + " and ".join(standard_starts)
+                + ", or later if additional projections are supplied."
             )
 
-        return (
-            unit
-            + " GDP values come from the uploaded data. Supplied future projections "
-            "are retained where available; the model generates the remaining "
-            "projections after each economy's final supplied year. Without supplied "
-            "future projections, model generation starts in "
-            + " and ".join(standard_starts)
-            + "."
-        )
-
+    # Single economy view (used in sensitivity comparisons)
     jump_off_year = jump_off_year_for_economy(economy_code)
+    supplied_end_year = override_end_years.get(economy_code)
+
     if is_bundled:
         caption = (
             f"{unit} The prepared sample supplies GDP through the "
             f"{jump_off_year} model anchor."
         )
-    else:
-        caption = f"{unit} GDP values come from the uploaded data."
-
-    supplied_end_year = override_end_years.get(economy_code)
-    if supplied_end_year is not None:
-        supplied_source = (
-            "Researcher-supplied projections"
-            if is_bundled
-            else "Supplied future projections"
-        )
-        return (
-            f"{caption} {supplied_source} are retained through {supplied_end_year}; "
-            f"the model generates the remaining projections from "
-            f"{supplied_end_year + 1} onward."
-        )
-
-    if is_bundled:
+        if supplied_end_year is not None:
+            return (
+                f"{caption} Researcher-supplied projections are retained through "
+                f"{supplied_end_year}; the model generates the remaining projections "
+                f"from {supplied_end_year + 1} onward."
+            )
         return (
             f"{caption} Without additional supplied projections, the model generates "
             f"projections from {jump_off_year + 1} onward."
         )
-    return (
-        f"{caption} No future GDP projections are supplied; the model generates "
-        f"projections from {jump_off_year + 1} onward after the standard "
-        f"{jump_off_year} anchor."
-    )
+    else:
+        # Uploaded data: use simplified caption with actual boundaries
+        if supplied_end_year is not None:
+            return (
+                f"{unit} GDP data are sourced from the uploaded dataset through "
+                f"{supplied_end_year}. Model-generated projections begin in "
+                f"{supplied_end_year + 1}."
+            )
+        return (
+            f"{unit} GDP data are sourced from the uploaded dataset through "
+            f"{jump_off_year}. Model-generated projections begin in {jump_off_year + 1}."
+        )
 
 
 def _deep_dive_gdp_caption(is_bundled, economy_code, override_end_years):
+    """Generate dynamic economy-specific caption for Economy Deep Dive tab.
+
+    For bundled data, identifies the actual historical GDP source (WDI, EGEDA, or IMF).
+    For CT, includes near-term IMF projections through 2031.
+    Displays researcher-provided projections only when present.
+    Shows the actual first model-generated projection year.
+    For uploaded data, describes use of uploaded values.
+    """
     unit = "Real GDP (Millions 2021 USD PPP)."
     jump_off_year = jump_off_year_for_economy(economy_code)
     supplied_end_year = override_end_years.get(economy_code)
 
     if is_bundled:
-        historical_period = f"The prepared sample supplies GDP through the {jump_off_year} model anchor"
-        if supplied_end_year is not None:
-            return (
-                f"{unit} {historical_period}. Researcher-supplied projections are "
-                f"retained through {supplied_end_year}, after which the model "
-                f"generates the remaining projections from {supplied_end_year + 1} onward."
-            )
-        return (
-            f"{unit} {historical_period}; the model generates projections from "
-            f"{jump_off_year + 1} onward."
-        )
+        # Get the historical GDP source for this economy
+        gdp_config = load_default_gdp_scenarios()
+        economy_gdp = gdp_config.get(economy_code, {})
+        historical_source = economy_gdp.get("historical_source", "WDI")
 
+        # For CT, include near-term IMF projections
+        if economy_code == "18_CT":
+            near_term_source = economy_gdp.get("near_term_source", "IMF")
+            near_term_end_year = economy_gdp.get("near_term_end_year", 2031)
+            if near_term_source == "IMF":
+                if historical_source == near_term_source:
+                    caption = f"{unit} Historical GDP data and near-term projections (IMF) through {near_term_end_year}"
+                else:
+                    caption = (
+                        f"{unit} Historical GDP data ({historical_source}) and near-term "
+                        f"projections (IMF) through {near_term_end_year}"
+                    )
+                if supplied_end_year is not None:
+                    return (
+                        f"{caption}. Researcher-provided projections are retained through {supplied_end_year}. "
+                        f"Model-generated projections begin in {supplied_end_year + 1}."
+                    )
+                return f"{caption}. Model-generated projections begin in {jump_off_year + 1}."
+
+        # Non-CT: start with historical source
+        caption = f"{unit} Historical GDP data"
+        if historical_source != "Custom":
+            caption += f" ({historical_source})"
+
+        # Add researcher-provided projections if present
+        if supplied_end_year is not None:
+            caption += f" are supplemented by researcher-provided projections through {supplied_end_year}. Model-generated projections begin in {supplied_end_year + 1}."
+            return caption
+
+        # No additional projections
+        caption += f". Model-generated projections begin in {jump_off_year + 1}."
+        return caption
+
+    # Uploaded data
     if supplied_end_year is not None:
         return (
-            f"{unit} GDP values from the uploaded data are used as supplied. Future "
-            f"GDP projections are retained through {supplied_end_year}, after which "
-            f"the model generates the remaining projections from "
-            f"{supplied_end_year + 1} onward."
+            f"{unit} GDP data are sourced from the uploaded dataset through {supplied_end_year}. "
+            f"Model-generated projections begin in {supplied_end_year + 1}."
         )
     return (
-        f"{unit} GDP values from the uploaded data are used as supplied; the model "
-        f"generates projections from {jump_off_year + 1} onward."
+        f"{unit} GDP data are sourced from the uploaded dataset through {jump_off_year}. "
+        f"Model-generated projections begin in {jump_off_year + 1}."
     )
 
 
@@ -642,7 +752,7 @@ def render_chart_download_button(chart, file_name):
         file_name=file_name,
         mime="image/png",
         help="Download this chart as a PNG image.",
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -724,7 +834,7 @@ def render_interactive_line_chart(
         chart = chart.properties(title=chart_title)
     chart_col, download_col = st.columns([10, 1])
     with chart_col:
-        st.altair_chart(chart, use_container_width=True)
+        st.altair_chart(chart, width="stretch")
     with download_col:
         render_chart_download_button(chart, f"{y_title.lower().replace(' ', '_')}.png")
 
@@ -1018,7 +1128,7 @@ def render_apec_map(scenario_results, indicator, year):
     chart = alt.layer(*layers).properties(
         height=460, datasets={"world": load_world_topojson()}
     ).project(type="naturalEarth1", rotate=[-160, 0, 0]).configure_view(stroke=None)
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
 
 
 def set_deep_dive_parameter_widgets(economy_code, parameters):
@@ -1111,13 +1221,13 @@ with st.sidebar:
             ),
         )
 
-        use_sample = st.button("Use Pipeline Sample Data", use_container_width=True, type="primary" if not has_data else "secondary")
+        use_sample = st.button("Use Pipeline Sample Data", width="stretch", type="primary" if not has_data else "secondary")
         st.download_button(
             "Download Sample Wide CSV",
             SAMPLE_INPUT_PATH.read_bytes(),
             file_name="sample_wide_input.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
 
         if uploaded is not None:
@@ -1178,7 +1288,7 @@ with st.sidebar:
             sample_params_csv().to_csv(index=False).encode(),
             file_name="sample_model_parameters.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
 
         st.divider()
@@ -1215,7 +1325,10 @@ with st.sidebar:
         st.caption("**Data loaded:** No valid model dataset")
     elif is_bundled:
         st.caption("**Data loaded:** Bundled sample")
-        st.caption("**Population:** Prepared default historical and projection series")
+        st.caption(
+            "**Population:** Configured historical and projection sources; "
+            "the 2024–2025 boundary is unadjusted"
+        )
         st.caption(
             "**GDP data and projections:**\n"
             f"- Non-CT economies: prepared GDP through {LAST_WDI_YEAR}; "
@@ -1313,6 +1426,10 @@ with active_tab:
     # --- TAB 1: Economy Comparison -----------------------------------------
     if active_view == VIEW_COMPARE:
         st.subheader("Multi-Economy Projections Comparison")
+        st.caption(
+            "Results are based on each economy's Selected population path, active GDP inputs "
+            "and macroeconomic model parameters."
+        )
 
         all_codes = sorted(results["economy_code"].unique())
         with st.sidebar:
@@ -1423,7 +1540,7 @@ with active_tab:
                 }
                 st.dataframe(
                     bench_table.style.format(benchmark_formatters),
-                    use_container_width=True,
+                    width="stretch",
                 )
 
             st.markdown("##### Ranking Changes (2025–2060)")
@@ -1518,6 +1635,10 @@ with active_tab:
     # --- TAB 4: APEC Overview ----------------------------------------------
     if active_view == VIEW_OVERVIEW:
         st.subheader("APEC Overview")
+        st.caption(
+            "APEC-level results are aggregated from individual economy results based on their "
+            "respective Selected population paths, active GDP inputs and macroeconomic model parameters."
+        )
         render_apec_summary_metrics(results)
 
         map_col1, map_col2 = st.columns([1, 2])
@@ -1551,6 +1672,20 @@ with active_tab:
             "Compare the Selected, Low, Medium, High and available Custom population paths "
             "from the currently loaded wide CSV and examine their impact on long-term GDP."
         )
+        if is_bundled:
+            st.info(
+                "**Bundled-sample source boundary:** Historical EGEDA values through "
+                "2024 have no verified reference date in the source file. UN DESA WPP "
+                "2024 projections use 1 January dates; the exact relationship between "
+                "the EGEDA flow and published APEC midyear population series is not "
+                "verified, and Custom-source dates are also undocumented. The 2024–2025 "
+                "join is used as supplied, not harmonised. For Canada and Singapore, "
+                "the selected UN DESA paths rise internally even though the joined "
+                "population falls; Chinese Taipei's selected path declines internally, "
+                "but less than the joined step. Treat annual population and GDP-per-capita "
+                "growth at this boundary cautiously: a source-level population change "
+                "can affect GDP per capita without a comparable GDP change."
+            )
 
         try:
             population_scenarios = cached_population_scenarios(df_wide)
@@ -1786,7 +1921,7 @@ with active_tab:
             ).properties(height=360)
             chart_col, download_col = st.columns([10, 1])
             with chart_col:
-                st.altair_chart(population_chart, use_container_width=True)
+                st.altair_chart(population_chart, width="stretch")
             with download_col:
                 render_chart_download_button(population_chart, "apec_population_paths.png")
             if population_view == "Total":
@@ -1897,7 +2032,7 @@ with active_tab:
                 long_term_rows.append(row)
             st.dataframe(
                 style_population_cagr_table(pd.DataFrame(long_term_rows)),
-                use_container_width=True,
+                width="stretch",
             )
 
             st.markdown("##### Five-year population growth profile")
@@ -1921,7 +2056,7 @@ with active_tab:
                 profile_rows.append(row)
             st.dataframe(
                 style_population_cagr_table(pd.DataFrame(profile_rows)),
-                use_container_width=True,
+                width="stretch",
             )
 
             st.markdown("##### Custom-period CAGR")
@@ -2050,8 +2185,9 @@ with active_tab:
                                     selected_population_end,
                                 )
                             st.metric(
-                                label="",
+                                label="Population CAGR",
                                 value=population_cagr_label(cagr_value),
+                                label_visibility="collapsed",
                             )
 
             st.caption("CAGR is calculated using the population values for each available scenario.")
@@ -2197,7 +2333,7 @@ with active_tab:
                 ).properties(height=360)
                 chart_col, download_col = st.columns([10, 1])
                 with chart_col:
-                    st.altair_chart(gdp_chart, use_container_width=True)
+                    st.altair_chart(gdp_chart, width="stretch")
                 with download_col:
                     render_chart_download_button(gdp_chart, "apec_gdp_population_sensitivity.png")
                 selected_gdp_code = (
@@ -2264,7 +2400,7 @@ with active_tab:
                 horizontal=True,
                 key="deep_dive_population_scenario",
                 format_func=population_scenario_display_label,
-                help="Selected uses population_1jan from the loaded CSV. Each selection reruns this economy using its population column and current Deep Dive parameters.",
+                help="Selected uses the compatibility field population_1jan from the loaded CSV; its name does not verify the reference date. Each selection reruns this economy using its population column and current Deep Dive parameters.",
             )
             show_9th_outlook = st.toggle(
                 "Show rebased 9th Outlook",
@@ -2287,7 +2423,7 @@ with active_tab:
                     "↻ Reset to Active Global Parameters",
                     key=f"deep_dive_reset_params_{sel_code}",
                     help="Restore this economy's active global parameters and apply them immediately.",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     st.session_state[applied_params_key] = econ_params.copy()
                     set_deep_dive_parameter_widgets(sel_code, econ_params)
@@ -2533,7 +2669,7 @@ with active_tab:
                 ).encode(x="year:Q").transform_filter(gdp_hover)
                 st.altair_chart(
                     (gdp_line + gdp_selectors + gdp_points + gdp_hover_rule).properties(height=360),
-                    use_container_width=True,
+                    width="stretch",
                 )
                 override_end_years = _gdp_projection_override_end_years(
                     df_wide,
@@ -2608,7 +2744,7 @@ with active_tab:
                 # Capital Stock
                 k_data = econ_results[econ_results["variable"] == "k_stock"].set_index("year")["value"]
                 st.markdown("##### 2. Capital Stock ($K$)")
-                render_interactive_line_chart(k_data, "Capital stock (millions 2021 USD)")
+                render_interactive_line_chart(k_data, "Capital stock (millions 2021 USD PPP)")
 
                 # GDP per capita
                 gdp_pc = econ_results[econ_results["variable"] == "GDP_per_capita"].set_index("year")["value"]
@@ -2661,7 +2797,7 @@ with active_tab:
                     for start_year, end_year in profile_periods
                 ],
             )
-            st.dataframe(profile_df, use_container_width=True, hide_index=True)
+            st.dataframe(profile_df, width="stretch", hide_index=True)
 
             st.markdown("##### Custom-period CAGR")
             available_years = sorted(
@@ -2757,6 +2893,10 @@ with active_tab:
     # --- TAB 3: Combined Results & Export ---------------------------------------
     if active_view == VIEW_DATA:
         st.subheader("Data Export & Full Results Table")
+        st.caption(
+            "The combined results and export files reflect each economy's Selected population path, "
+            "active GDP inputs and macroeconomic model parameters."
+        )
         st.markdown("#### Full Model Results")
         st.caption(
             "Inspect comprehensive model outputs. Long format has one row per "
@@ -2776,7 +2916,7 @@ with active_tab:
         if f_vars:
             filtered_res = filtered_res[filtered_res["variable"].isin(f_vars)]
 
-        st.dataframe(filtered_res, use_container_width=True, height=450)
+        st.dataframe(filtered_res, width="stretch", height=450)
 
         # Wide format table for download
         wide_results = results.pivot(
@@ -2792,7 +2932,7 @@ with active_tab:
                 results.to_csv(index=False).encode(),
                 file_name="apec_gdp_results_long.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width="stretch",
             )
         with d_c2:
             st.download_button(
@@ -2800,7 +2940,7 @@ with active_tab:
                 wide_results.to_csv(index=False).encode(),
                 file_name="apec_gdp_results_wide.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width="stretch",
             )
 
         st.divider()
@@ -2819,7 +2959,7 @@ with active_tab:
                 leap_results.to_csv(index=False).encode("utf-8"),
                 file_name="apec_21_economies_leap_data.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width="stretch",
             )
 
     # --- TAB 4: Model Methodology ----------------------------------------------
@@ -2853,7 +2993,7 @@ The bundled sample uses the following main data sources. User-uploaded datasets
 use the values supplied in the CSV; the app does not identify their underlying sources.
 
 - **GDP:** Historical and near-term GDP sources are selected when the bundled sample is prepared. Where available, additional supplied GDP projections are incorporated before the model generates its own projections.
-- **Population:** Historical population comes from EGEDA or researcher-provided data. Projections use UN DESA Medium, Low or High scenarios, or researcher-provided custom projections.
+- **Population:** The bundled historical path uses December EGEDA 2026_1211 through 2024. Configured projections use UN DESA Medium, Low or High paths, or the revised Custom source. Uploaded datasets use their supplied values.
 - **Capital and depreciation:** Historical capital stock is derived using GDP and the historical output-to-capital ratio from Penn World Table (PWT 11.0). Capital stock and depreciation are subsequently updated in the model.
 - **Gross national savings:** Historical savings rates provide the starting values for projections. Projected savings rates gradually adjust towards economy-specific target ranges and are used to determine investment in the capital accumulation process.
 
@@ -2863,6 +3003,19 @@ use the values supplied in the CSV; the app does not identify their underlying s
 - **Savings:** The savings rate adjusts towards its configured target range over time.
 - **Depreciation:** The depreciation rate adjusts towards its configured target range over time.
 - **Population:** Alternative population scenarios allow users to examine how different demographic trajectories affect GDP projections.
+
+In the bundled sample, historical EGEDA population through 2024 is joined to
+the configured 2025+ projection as supplied. The EGEDA file does not verify the
+historical reference date; UN DESA WPP 2024 uses 1 January dates, while the
+published APEC midyear indicator is not confirmed as the exact EGEDA series.
+Custom-source reference dates are also undocumented. The series are not
+described as fully harmonised. In particular, interpret annual population and
+GDP-per-capita growth at the 2024–2025 boundary cautiously for Canada,
+Singapore and Chinese Taipei. The December historical update did not introduce
+the major population drops. Controlled source comparisons changed historical
+values only and held 2025+ population paths fixed, so they do not quantify the
+splice itself or the revised Custom projection paths. See the default
+population source guide for the observed transitions and further context.
 
 Model-generated GDP projections begin after the final year of historical or researcher-provided GDP data.
 

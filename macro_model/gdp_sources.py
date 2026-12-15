@@ -12,7 +12,7 @@ SOURCE_FILES = {
     "WDI": "WDI_to2025.csv",
     "IMF": "IMF_to2031.csv",
     "Custom": "custom_gdp_overrides.csv",
-    "EGEDA": "00APEC_preliminary_2026_1022_ind.xlsx",
+    "EGEDA": "00APEC_2026_preliminary_1211_ind.csv",
 }
 EGEDA_FLOW = "62 GDP, PPP (constant 2021 USD), billion"
 VALUE_COLUMNS = ["economy_code", "economy", "year", "variable", "value", "source", "period"]
@@ -24,7 +24,7 @@ TRANSITION_COLUMNS = [
 
 def _read_source(choice, path, economies):
     if choice == "EGEDA":
-        data = pd.read_excel(path, sheet_name="in")
+        data = pd.read_csv(path, low_memory=False)
         required = {"economy", "flows"}
         missing = required - set(data.columns)
         if missing:

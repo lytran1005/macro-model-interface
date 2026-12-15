@@ -24,9 +24,7 @@ class GDPConfigurationTests(unittest.TestCase):
         for code, row in config.items():
             ct = code == "18_CT"
             self.assertEqual(row, {
-                "historical_source": (
-                    "IMF" if ct else "EGEDA" if code == "16_RUS" else "WDI"
-                ),
+                "historical_source": "EGEDA",
                 "historical_end_year": 2024,
                 "near_term_source": "IMF" if ct else "WDI",
                 "near_term_end_year": 2031 if ct else 2025,
@@ -112,13 +110,12 @@ class GDPSourceSelectionTests(unittest.TestCase):
                 for year in range(1990, 2035)
             ]
             pd.DataFrame(rows).to_csv(self.data_dir / gdp_sources.SOURCE_FILES[source], index=False)
-        workbook = pd.DataFrame([
+        egeda = pd.DataFrame([
             {"economy": code.replace("_", ""), "flows": gdp_sources.EGEDA_FLOW,
              **{year: base + year - 1990 for year in range(1990, 2025)}}
             for code, base in [("01_AUS", 1), ("18_CT", 2)]
         ])
-        with pd.ExcelWriter(self.data_dir / gdp_sources.SOURCE_FILES["EGEDA"]) as writer:
-            workbook.to_excel(writer, sheet_name="in", index=False)
+        egeda.to_csv(self.data_dir / gdp_sources.SOURCE_FILES["EGEDA"], index=False)
 
     def load(self, codes=None):
         with patch.object(gdp_sources, "load_economies", return_value=self.economies), \
@@ -140,6 +137,19 @@ class GDPSourceSelectionTests(unittest.TestCase):
         transition = transitions.iloc[0]
         self.assertAlmostEqual(transition["boundary_growth_percent"], (135 / 35000 - 1) * 100)
         self.assertAlmostEqual(transition["incoming_growth_percent"], (135 / 134 - 1) * 100)
+
+    def test_egeda_csv_rejects_missing_and_duplicate_values(self):
+        self.config["01_AUS"]["historical_source"] = "EGEDA"
+        path = self.data_dir / gdp_sources.SOURCE_FILES["EGEDA"]
+        original = pd.read_csv(path)
+        data = original.copy()
+        data.loc[data.economy.eq("01AUS"), "2000"] = np.nan
+        data.to_csv(path, index=False)
+        with self.assertRaisesRegex(ValueError, "01_AUS.*2000"):
+            self.load(["01_AUS"])
+        pd.concat([original, original[original.economy.eq("01AUS")]]).to_csv(path, index=False)
+        with self.assertRaisesRegex(ValueError, "duplicate GDP years"):
+            self.load(["01_AUS"])
 
     def test_custom_history_both_economies_and_ct_projection(self):
         for row in self.config.values():

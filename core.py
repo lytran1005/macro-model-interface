@@ -7,7 +7,8 @@ table.
 
 The model itself lives in macro_model/model.py; its functions and constants
 are imported directly below. Standard app runs use the loaded wide CSV's
-population_1jan; scenario runs substitute the selected column in a copy.
+population_1jan compatibility field for annual population; scenario runs
+substitute the selected column in a copy. Reference dates are not inferred.
 Sample/template generators live in generate_samples.py.
 """
 
@@ -78,6 +79,7 @@ from config_loaders import (  # noqa: E402
     load_economies,
     economy_code_map,
     load_default_population_scenarios,
+    load_default_gdp_scenarios,
     load_gdp_model_parameters,
 )
 from population import load_default_population  # noqa: E402
@@ -85,7 +87,7 @@ from population import load_default_population  # noqa: E402
 # Raw variables in the uploaded CSV, with a short description. Everything else
 # (capital stock, labour efficiency) is derived from these by the app.
 REQUIRED_VARIABLES = {
-    "population_1jan": "population, thousands (to 2060)",
+    "population_1jan": "selected annual population, thousands (source reference date not inferred)",
     "Real GDP PPP 2021 USD": "historical real GDP, millions 2021 USD PPP (optional continuous projections after the source cutoff)",
     "output_to_kstock": "PWT output-to-capital ratio (to 2023)",
     "delta": "PWT depreciation rate (to 2023)",
@@ -97,8 +99,8 @@ CRITICAL_VARIABLES = tuple(REQUIRED_VARIABLES)
 # Wide-format upload: one column per variable.
 WIDE_VARIABLE_COLUMNS = list(REQUIRED_VARIABLES.keys())
 
-# Default capital share used when backing out labour efficiency; the per-economy
-# 'alpha' from the parameters takes precedence (mirrors prepare_model_inputs.py).
+# Default capital share used when backing out labour efficiency. A per-economy
+# 'alpha' from the parameters takes precedence.
 ALPHA = 0.4
 
 # PNG / Brunei assumptions, mirroring prepare_imf.py and prepare_pwt.py.
@@ -111,7 +113,7 @@ UNITS = {
     "lab_efficiency": "Derived value (residual to model)",
     "depreciation": "Proportion",
     "savings": "Proportion",
-    "k_stock": "Millions (2021 USD)",
+    "k_stock": "Millions (2021 USD PPP)",
     "GDP_per_capita": "USD PPP 2021",
     "gdp_growth": "Percent (%)",
     "real_GDP_9th": "Millions (2021 USD PPP)",
@@ -706,8 +708,8 @@ def ensure_percent(df):
 def build_input_table(df):
     """Rebuild the wide per-economy table the model consumes.
 
-    Mirrors prepare_model_inputs.build_gdp_input_table: one row per
-    (economy, year) with columns labour, efficiency, capital, real_output.
+    Build one row per (economy, year) with labour, efficiency, capital,
+    and real_output columns.
     """
     var_map = {
         "efficiency": "Labour efficiency",
@@ -920,7 +922,6 @@ def derive_capital_stock(df, codes):
     """Derive the capital stock series: K = GDP / output_to_kstock, with the
     PWT ratio forward-filled from 2023 out to each economy's jump-off year.
 
-    Mirrors prepare_model_inputs.build_capital_stock.
     """
     rows = []
     for code in codes:
@@ -950,8 +951,8 @@ def derive_labour_efficiency(df, capital_df, codes, alpha_by_code):
 
         Y = K^alpha * (E*L)^(1-alpha)  =>  E = (Y / (L^(1-alpha) * K^alpha)) ** (1/(1-alpha))
 
-    Mirrors prepare_model_inputs.build_labour_efficiency. Uses each economy's
-    'alpha' from the model parameters (default ALPHA) from 1990 up to jump-off.
+    Uses each economy's 'alpha' from the model parameters (default ALPHA) from
+    1990 up to jump-off.
     """
     rows = []
     for code in codes:

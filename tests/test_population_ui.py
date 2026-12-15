@@ -939,7 +939,8 @@ class PopulationUITests(unittest.TestCase):
         bundled_captions = [item.value for item in app.sidebar.caption]
         self.assertIn("**Data loaded:** Bundled sample", bundled_captions)
         self.assertTrue(any(
-            "Population:** Prepared default historical and projection series"
+            "Population:** Configured historical and projection sources; "
+            "the 2024–2025 boundary is unadjusted"
             in caption
             for caption in bundled_captions
         ))
@@ -1008,6 +1009,19 @@ class PopulationUITests(unittest.TestCase):
         ))
         self.assertIn("**Model horizon:** 1990–2060", uploaded_captions)
         self.assertFalse(any("Rows:" in caption for caption in uploaded_captions))
+
+    def test_bundled_population_tab_explains_unharmonised_boundary(self):
+        app = self.app_with_population(
+            "👥 Population Scenarios", False, data_source="bundled"
+        )
+
+        info = "\n".join(element.value for element in app.info)
+        self.assertIn("Historical EGEDA values through 2024", info)
+        self.assertIn("reference date", info)
+        self.assertIn("not harmonised", info)
+        self.assertIn("Canada and Singapore", info)
+        self.assertIn("Chinese Taipei", info)
+        self.assertIn("GDP-per-capita growth", info)
 
     def test_apec_map_scales_and_actual_tooltip_values_across_years(self):
         app = self.app_with_population(
@@ -1729,14 +1743,12 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "researcher-provided custom projections" in element.value
+            if "researcher-provided Custom projections" in element.value
         )
         self.assertEqual(
             caption,
-            "Selected combines EGEDA historical population through 2024 with "
-            "researcher-provided custom projections from 2025 onward. Low, Medium "
-            "and High share the same historical population data and use their "
-            "corresponding UN DESA projections from 2025 onward.",
+            "Selected combines historical population data (EGEDA) through 2024 with "
+            "researcher-provided Custom projections from 2025 onward.",
         )
         self.assertNotIn("For Australia", caption)
         self.assertNotIn("Displayed data", caption)
@@ -1752,7 +1764,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "UN DESA Medium projections" in element.value
+            if "UN DESA Medium" in element.value
         )
         self.assertIn("UN DESA Medium projections from 2025 onward", caption)
 
@@ -1766,10 +1778,10 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Selected combines EGEDA historical population" in element.value
+            if "Selected combines historical population data (EGEDA)" in element.value
         )
-        self.assertIn("EGEDA historical population through 2024", caption)
-        self.assertIn("researcher-provided custom projections from 2025 onward", caption)
+        self.assertIn("historical population data (EGEDA) through 2024", caption)
+        self.assertIn("researcher-provided Custom projections from 2025 onward", caption)
         self.assertNotIn("A separate Custom path", caption)
 
         selections = core.load_default_population_scenarios()
@@ -1779,9 +1791,9 @@ class PopulationUITests(unittest.TestCase):
             caption = next(
                 element.value
                 for element in app.caption
-                if "Selected combines researcher-provided custom historical population" in element.value
+                if "Selected combines historical population data (researcher-provided Custom)" in element.value
             )
-            self.assertIn("researcher-provided custom projections from 2025 onward", caption)
+            self.assertIn("researcher-provided Custom projections from 2025 onward", caption)
             self.assertNotIn("A separate Custom path", caption)
 
     def test_total_population_caption_summarizes_sources_and_custom_coverage(self):
@@ -1795,7 +1807,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Selected combines the selected historical sources" in element.value
+            if "Selected combines historical population data" in element.value
         )
         self.assertIn(
             "Aggregate population across the economies under the selected population scenarios.",
@@ -1803,15 +1815,12 @@ class PopulationUITests(unittest.TestCase):
         )
         self.assertEqual(
             caption,
-            "Selected combines the selected historical sources "
-            "(EGEDA historical population) through 2024 "
-            "with the selected projections (UN DESA Medium, Low and High projections "
-            "and researcher-provided custom projections) from 2025 onward. Low, "
-            "Medium and High share the same historical data and use their "
-            "corresponding UN DESA projections from 2025 onward.",
+            "Selected combines historical population data (EGEDA) through 2024 "
+            "with the selected projections (UN DESA High or Medium or Low, or researcher-provided Custom) "
+            "from 2025 onward. Low, Medium and High share the same historical data and use their respective UN DESA projections.",
         )
-        self.assertIn("EGEDA historical population", caption)
-        self.assertNotIn("researcher-provided custom historical population", caption)
+        self.assertIn("EGEDA", caption)
+        self.assertNotIn("researcher-provided Custom historical", caption)
         self.assertNotIn("Aggregate population", caption)
         self.assertNotIn("separate Custom total", caption)
 
@@ -1821,11 +1830,11 @@ class PopulationUITests(unittest.TestCase):
             app.run(timeout=120)
             caption = next(
                 element.value for element in app.caption
-                if "Selected combines the selected historical sources" in element.value
+                if "Selected combines historical population data" in element.value
             )
-            self.assertIn("EGEDA historical population", caption)
-            self.assertIn("researcher-provided custom historical population", caption)
-            self.assertIn("researcher-provided custom projections", caption)
+            self.assertIn("EGEDA", caption)
+            self.assertIn("researcher-provided Custom", caption)
+            self.assertIn("researcher-provided Custom", caption)
 
         data = app.session_state["df_wide"]
         first_economy = data["economy_code"].iloc[0]
@@ -1842,7 +1851,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Selected combines the selected historical sources" in element.value
+            if "Selected combines historical population data" in element.value
         )
         self.assertNotIn("separate Custom total", caption)
 
@@ -1855,7 +1864,7 @@ class PopulationUITests(unittest.TestCase):
         caption = next(
             element.value
             for element in app.caption
-            if "Selected combines the selected historical sources" in element.value
+            if "Selected combines historical population data" in element.value
         )
         self.assertIn("separate Custom total is available", caption)
         self.assertIn("cover all economies represented", caption)
@@ -1903,7 +1912,7 @@ class PopulationUITests(unittest.TestCase):
         )
         self.assertIn("prepared sample supplies GDP through the 2025 model anchor", bottom)
         self.assertIn("Researcher-supplied projections are retained through 2030", bottom)
-        self.assertIn("remaining projections from 2031 onward", bottom)
+        self.assertIn("remaining projections from 2031", bottom)
 
         app = self.app_with_population(
             "👥 Population Scenarios",
@@ -1918,7 +1927,7 @@ class PopulationUITests(unittest.TestCase):
             if element.value.startswith("Real GDP (Millions")
         )
         self.assertIn("prepared sample supplies GDP through the 2031 model anchor", bottom)
-        self.assertIn("projections from 2032 onward", bottom)
+        self.assertIn("projections from 2032", bottom)
         self.assertNotIn("Researcher-supplied projections are retained through", bottom)
 
     def test_gdp_sensitivity_aggregate_caption_summarizes_represented_economies(self):
@@ -1941,8 +1950,8 @@ class PopulationUITests(unittest.TestCase):
         bottom = next(
             caption for caption in captions if caption.startswith("Real GDP (Millions")
         )
-        self.assertIn("prepared sample supplies historical and near-term GDP", bottom)
-        self.assertIn("after each economy's final supplied year", bottom)
+        self.assertIn("Historical GDP data", bottom)
+        self.assertIn("near-term projections (IMF)", bottom)
         self.assertIn("2026 for non-CT economies and 2032 for CT", bottom)
 
     def test_uploaded_gdp_sensitivity_caption_tracks_supplied_projection_end(self):
@@ -1962,9 +1971,9 @@ class PopulationUITests(unittest.TestCase):
             for element in app.caption
             if element.value.startswith("Real GDP (Millions")
         )
-        self.assertIn("GDP values come from the uploaded data", bottom)
-        self.assertIn("No future GDP projections are supplied", bottom)
-        self.assertIn("projections from 2026 onward", bottom)
+        # When viewing a single economy in "By Economy" mode, use single-economy wording
+        self.assertIn("GDP data are sourced from the uploaded dataset through 2025", bottom)
+        self.assertIn("Model-generated projections begin in 2026", bottom)
         self.assertNotIn("WDI", bottom)
         self.assertNotIn("IMF", bottom)
 
@@ -1977,8 +1986,8 @@ class PopulationUITests(unittest.TestCase):
             for element in app.caption
             if element.value.startswith("Real GDP (Millions")
         )
-        self.assertIn("Supplied future projections are retained through 2027", bottom)
-        self.assertIn("remaining projections from 2028 onward", bottom)
+        self.assertIn("GDP data are sourced from the uploaded dataset through 2027", bottom)
+        self.assertIn("Model-generated projections begin in 2028", bottom)
 
     def test_deep_dive_gdp_caption_tracks_economy_dataset_and_override_end(self):
         app = self.app_with_population(
@@ -1997,10 +2006,8 @@ class PopulationUITests(unittest.TestCase):
 
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). The prepared sample supplies GDP through "
-            "the 2025 model anchor. Researcher-supplied projections are retained through "
-            "2030, after which the model generates the remaining projections from "
-            "2031 onward.",
+            "Real GDP (Millions 2021 USD PPP). Historical GDP data (EGEDA) are supplemented by "
+            "researcher-provided projections through 2030. Model-generated projections begin in 2031.",
         )
 
         economy_picker = next(
@@ -2009,8 +2016,8 @@ class PopulationUITests(unittest.TestCase):
         economy_picker.set_value("05_PRC").run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). The prepared sample supplies GDP through "
-            "the 2025 model anchor; the model generates projections from 2026 onward.",
+            "Real GDP (Millions 2021 USD PPP). Historical GDP data (EGEDA). "
+            "Model-generated projections begin in 2026.",
         )
 
         economy_picker = next(
@@ -2019,8 +2026,8 @@ class PopulationUITests(unittest.TestCase):
         economy_picker.set_value("18_CT").run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). The prepared sample supplies GDP through "
-            "the 2031 model anchor; the model generates projections from 2032 onward.",
+            "Real GDP (Millions 2021 USD PPP). Historical GDP data (EGEDA) and near-term projections (IMF) through 2031. "
+            "Model-generated projections begin in 2032.",
         )
 
         data = app.session_state["df_wide"].copy()
@@ -2030,8 +2037,8 @@ class PopulationUITests(unittest.TestCase):
         app.run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). GDP values from the uploaded data are "
-            "used as supplied; the model generates projections from 2032 onward.",
+            "Real GDP (Millions 2021 USD PPP). GDP data are sourced from the uploaded dataset through 2031. "
+            "Model-generated projections begin in 2032.",
         )
 
         economy_picker = next(
@@ -2040,8 +2047,8 @@ class PopulationUITests(unittest.TestCase):
         economy_picker.set_value("01_AUS").run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). GDP values from the uploaded data are "
-            "used as supplied; the model generates projections from 2026 onward.",
+            "Real GDP (Millions 2021 USD PPP). GDP data are sourced from the uploaded dataset through 2025. "
+            "Model-generated projections begin in 2026.",
         )
 
         data = app.session_state["df_wide"]
@@ -2055,9 +2062,8 @@ class PopulationUITests(unittest.TestCase):
         app.run(timeout=120)
         self.assertEqual(
             trajectory_caption(),
-            "Real GDP (Millions 2021 USD PPP). GDP values from the uploaded data are "
-            "used as supplied. Future GDP projections are retained through 2027, "
-            "after which the model generates the remaining projections from 2028 onward.",
+            "Real GDP (Millions 2021 USD PPP). GDP data are sourced from the uploaded dataset through 2027. "
+            "Model-generated projections begin in 2028.",
         )
 
     def test_bundled_gdp_reload_refreshes_cached_results(self):
