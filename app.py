@@ -1322,37 +1322,19 @@ with st.sidebar:
     )
 
     if data_input_error is not None:
-        st.caption("**Data loaded:** No valid model dataset")
+        dataset_summary = "No valid model dataset"
     elif is_bundled:
-        st.caption("**Data loaded:** Bundled sample")
-        st.caption(
-            "**Population:** Configured historical and projection sources; "
-            "the 2024–2025 boundary is unadjusted"
-        )
-        st.caption(
-            "**GDP data and projections:**\n"
-            f"- Non-CT economies: prepared GDP through {LAST_WDI_YEAR}; "
-            f"model-generated projections generally begin in {LAST_WDI_YEAR + 1}.\n"
-            f"- Chinese Taipei: prepared GDP through {LAST_IMF_YEAR}; "
-            f"model-generated projections generally begin in {LAST_IMF_YEAR + 1}.\n"
-            "Additional researcher-provided GDP projections may extend the period "
-            "before model-generated projections begin."
-        )
+        dataset_summary = "Bundled sample"
     else:
         data_label = st.session_state.get("data_label", "uploaded dataset")
-        st.caption(f"**Data loaded:** Uploaded dataset — {data_label}")
-        st.caption(
-            "**Population:** Uses the population values provided in the uploaded dataset"
-        )
-        st.caption(
-            "**GDP data and projections:** Uses uploaded values. "
-            "Model-generated projections begin after "
-            "the available GDP data for each economy."
-        )
+        dataset_summary = f"Uploaded dataset — {data_label}"
 
+    horizon_summary = f"{HISTORY_START_YEAR}–{FINAL_YEAR}"
     if data_input_error is None:
-        st.caption(f"**Economies:** {df['economy_code'].nunique()}")
-    st.caption(f"**Model horizon:** {HISTORY_START_YEAR}–{FINAL_YEAR}")
+        economy_count = df["economy_code"].nunique()
+        economy_label = "economy" if economy_count == 1 else "economies"
+        horizon_summary = f"{economy_count} {economy_label} · {horizon_summary}"
+    st.caption(f"{dataset_summary}  \n{horizon_summary}")
 
 # --- run model --------------------------------------------------------------
 
@@ -1433,7 +1415,6 @@ with active_tab:
 
         all_codes = sorted(results["economy_code"].unique())
         with st.sidebar:
-            st.divider()
             st.markdown("### 📈 Economy Comparison")
             selected_codes = st.multiselect(
                 "Select Economies to display",
@@ -1703,7 +1684,6 @@ with active_tab:
             year_min = int(population_scenarios["year"].min())
             year_max = int(population_scenarios["year"].max())
             with st.sidebar:
-                st.divider()
                 st.markdown("### 👥 Population Scenarios")
                 population_view = st.radio(
                     "View",
@@ -2364,7 +2344,6 @@ with active_tab:
             "rebased 9th Outlook (2021 USD PPP)."
         )
         with st.sidebar:
-            st.divider()
             st.markdown("### 🔍 Economy Deep Dive")
             sel_code = st.selectbox(
                 "Choose Economy",

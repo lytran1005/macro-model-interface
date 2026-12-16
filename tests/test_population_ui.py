@@ -937,39 +937,12 @@ class PopulationUITests(unittest.TestCase):
         )
 
         bundled_captions = [item.value for item in app.sidebar.caption]
-        self.assertIn("**Data loaded:** Bundled sample", bundled_captions)
-        self.assertTrue(any(
-            "Population:** Configured historical and projection sources; "
-            "the 2024–2025 boundary is unadjusted"
-            in caption
-            for caption in bundled_captions
-        ))
-        self.assertTrue(any(
-            "Non-CT economies: prepared GDP through 2025; model-generated projections "
-            "generally begin in 2026"
-            in caption
-            for caption in bundled_captions
-        ))
-        self.assertTrue(any(
-            "Chinese Taipei: prepared GDP through 2031; model-generated projections generally "
-            "begin in 2032"
-            in caption
-            for caption in bundled_captions
-        ))
-        self.assertTrue(any(
-            "Additional researcher-provided GDP projections may extend the period "
-            "before model-generated projections begin."
-            in caption
-            for caption in bundled_captions
-        ))
-        self.assertTrue(any(
-            caption == "**Economies:** 21" for caption in bundled_captions
-        ))
+        horizon = f"{core.HISTORY_START_YEAR}–{core.FINAL_YEAR}"
+        self.assertIn(f"Bundled sample  \n21 economies · {horizon}", bundled_captions)
         self.assertFalse(any(
-            "Available input years:" in caption for caption in bundled_captions
+            "GDP data and projections:" in caption or "boundary is unadjusted" in caption
+            for caption in bundled_captions
         ))
-        self.assertIn("**Model horizon:** 1990–2060", bundled_captions)
-        self.assertFalse(any("Rows:" in caption for caption in bundled_captions))
 
         uploaded_data = app.session_state["df_wide"]
         uploaded_data = uploaded_data[
@@ -983,32 +956,29 @@ class PopulationUITests(unittest.TestCase):
 
         uploaded_captions = [item.value for item in app.sidebar.caption]
         self.assertIn(
-            "**Data loaded:** Uploaded dataset — researcher.csv",
+            f"Uploaded dataset — researcher.csv  \n2 economies · {horizon}",
             uploaded_captions,
         )
-        self.assertTrue(any(
-            "Population:** Uses the population values provided in the uploaded dataset"
-            in caption
+        self.assertFalse(any(
+            "GDP data and projections:" in caption or "Population:**" in caption
             for caption in uploaded_captions
         ))
-        self.assertTrue(any(
-            "GDP data and projections:** Uses uploaded values. "
-            "Model-generated projections begin after "
-            "the available GDP data for each economy."
-            in caption
-            for caption in uploaded_captions
-        ))
-        self.assertFalse(any(
-            "WDI" in caption or "IMF" in caption for caption in uploaded_captions
-        ))
-        self.assertTrue(any(
-            caption == "**Economies:** 2" for caption in uploaded_captions
-        ))
-        self.assertFalse(any(
-            "Available input years:" in caption for caption in uploaded_captions
-        ))
-        self.assertIn("**Model horizon:** 1990–2060", uploaded_captions)
-        self.assertFalse(any("Rows:" in caption for caption in uploaded_captions))
+
+        app.session_state["df_wide"] = uploaded_data[
+            uploaded_data["economy_code"].eq("01_AUS")
+        ].copy()
+        app.run(timeout=120)
+        self.assertFalse(app.exception, [item.value for item in app.exception])
+        self.assertIn(
+            f"Uploaded dataset — researcher.csv  \n1 economy · {horizon}",
+            [item.value for item in app.sidebar.caption],
+        )
+
+        empty_app = self.app_with_view("📖 Model Methodology")
+        self.assertIn(
+            f"No valid model dataset  \n{horizon}",
+            [item.value for item in empty_app.sidebar.caption],
+        )
 
     def test_bundled_population_tab_hides_source_boundary_note(self):
         app = self.app_with_population(
