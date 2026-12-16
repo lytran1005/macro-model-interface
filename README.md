@@ -1,3 +1,9 @@
+---
+title: APERC Solow-Swan GDP Model
+sdk: docker
+app_port: 7860
+---
+
 # APERC Solow-Swan GDP Model — standalone interface
 
 This project is a self-contained Streamlit front end for the APERC 10th Outlook
@@ -34,7 +40,7 @@ streamlit run app.py
 ```
 
 Dependencies are listed in `envs/environment.yml` (local conda setup) and
-`requirements.txt` (pip, used by Streamlit Cloud deployment). Keep them in sync.
+`requirements.txt` (pip, used by Docker and Streamlit Cloud). Keep them in sync.
 
 The fresh pip environment validated on 2026-12-15 used Python 3.12.15,
 Streamlit 1.68.0, pandas 3.1.2, NumPy 2.5.5, Altair 6.4.0, and openpyxl 3.1.5.
@@ -58,6 +64,18 @@ python -m unittest discover -s tests -v
 
 Update an existing environment with
 `conda env update -n macro10-interface-env -f envs/environment.yml --prune`.
+
+### Docker and Hugging Face Spaces
+
+Build and run the image from the project root:
+
+```bash
+docker build -t macro-model-interface .
+docker run --rm -p 127.0.0.1:7860:7860 macro-model-interface
+```
+
+Open [http://localhost:7860](http://localhost:7860) and select **Use Pipeline
+Sample Data** in the sidebar to check that the model runs.
 
 ### Run order
 
