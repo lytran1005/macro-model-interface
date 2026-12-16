@@ -1672,21 +1672,6 @@ with active_tab:
             "Compare the Selected, Low, Medium, High and available Custom population paths "
             "from the currently loaded wide CSV and examine their impact on long-term GDP."
         )
-        if is_bundled:
-            st.info(
-                "**Bundled-sample source boundary:** Historical EGEDA values through "
-                "2024 have no verified reference date in the source file. UN DESA WPP "
-                "2024 projections use 1 January dates; the exact relationship between "
-                "the EGEDA flow and published APEC midyear population series is not "
-                "verified, and Custom-source dates are also undocumented. The 2024–2025 "
-                "join is used as supplied, not harmonised. For Canada and Singapore, "
-                "the selected UN DESA paths rise internally even though the joined "
-                "population falls; Chinese Taipei's selected path declines internally, "
-                "but less than the joined step. Treat annual population and GDP-per-capita "
-                "growth at this boundary cautiously: a source-level population change "
-                "can affect GDP per capita without a comparable GDP change."
-            )
-
         try:
             population_scenarios = cached_population_scenarios(df_wide)
         except (FileNotFoundError, ValueError) as exc:

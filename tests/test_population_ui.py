@@ -1010,18 +1010,18 @@ class PopulationUITests(unittest.TestCase):
         self.assertIn("**Model horizon:** 1990–2060", uploaded_captions)
         self.assertFalse(any("Rows:" in caption for caption in uploaded_captions))
 
-    def test_bundled_population_tab_explains_unharmonised_boundary(self):
+    def test_bundled_population_tab_hides_source_boundary_note(self):
         app = self.app_with_population(
             "👥 Population Scenarios", False, data_source="bundled"
         )
 
         info = "\n".join(element.value for element in app.info)
-        self.assertIn("Historical EGEDA values through 2024", info)
-        self.assertIn("reference date", info)
-        self.assertIn("not harmonised", info)
-        self.assertIn("Canada and Singapore", info)
-        self.assertIn("Chinese Taipei", info)
-        self.assertIn("GDP-per-capita growth", info)
+        self.assertNotIn("Bundled-sample source boundary", info)
+        self.assertIn("Population Scenarios", {item.value for item in app.subheader})
+        self.assertTrue(app.get("vega_lite_chart"))
+        self.assertTrue(
+            any(item.label == "Scenarios" for item in app.selectbox)
+        )
 
     def test_apec_map_scales_and_actual_tooltip_values_across_years(self):
         app = self.app_with_population(
