@@ -816,11 +816,11 @@ economy_code,economy,variable,year,value,percent,source
 12_NZ,New Zealand,Real GDP PPP 2021 USD,2023,,,
 12_NZ,New Zealand,Real GDP PPP 2021 USD,2024,,,
 12_NZ,New Zealand,Real GDP PPP 2021 USD,2025,,,
-12_NZ,New Zealand,Real GDP PPP 2021 USD,2026,,,
-12_NZ,New Zealand,Real GDP PPP 2021 USD,2027,,,
-12_NZ,New Zealand,Real GDP PPP 2021 USD,2028,,,
-12_NZ,New Zealand,Real GDP PPP 2021 USD,2029,,,
-12_NZ,New Zealand,Real GDP PPP 2021 USD,2030,,,
+12_NZ,New Zealand,Real GDP PPP 2021 USD,2026,261805.637,,researcher
+12_NZ,New Zealand,Real GDP PPP 2021 USD,2027,269053.1867,,researcher
+12_NZ,New Zealand,Real GDP PPP 2021 USD,2028,276409.8865,,researcher
+12_NZ,New Zealand,Real GDP PPP 2021 USD,2029,283827.4978,,researcher
+12_NZ,New Zealand,Real GDP PPP 2021 USD,2030,290966.0233,,researcher
 12_NZ,New Zealand,Real GDP PPP 2021 USD,2031,,,
 12_NZ,New Zealand,Real GDP PPP 2021 USD,2032,,,
 12_NZ,New Zealand,Real GDP PPP 2021 USD,2033,,,

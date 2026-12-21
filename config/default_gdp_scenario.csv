@@ -10,7 +10,7 @@ economy_code,historical_source,historical_end_year,near_term_source,near_term_en
 09_ROK,EGEDA,2024,WDI,2025,None
 10_MAS,EGEDA,2024,WDI,2025,None
 11_MEX,EGEDA,2024,WDI,2025,None
-12_NZ,EGEDA,2024,WDI,2025,None
+12_NZ,EGEDA,2024,WDI,2025,Custom
 13_PNG,EGEDA,2024,WDI,2025,None
 14_PE,EGEDA,2024,WDI,2025,None
 15_PHL,EGEDA,2024,WDI,2025,None
